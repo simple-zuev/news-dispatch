@@ -1,5 +1,7 @@
 # News Dispatch
 
+**Архив с 30.10.2026. Публикация новых выпусков прекращена.** Сохранённые страницы и относительные подписи «сегодня» описывают исторический снимок, а не текущие новости. Последнее обновление архивного выпуска: 30.10.2026. Не запускать ежедневную публикацию без отдельного решения владельца.
+
 **News Dispatch** is a public-safe autonomous analytical radar for multi-domain news dispatches.
 
 The target operating model is **zero-touch / autopilot**: the system should discover sources, evaluate them, collect public signals, rank and cluster events, build reader-facing analytical radar pages, apply safety gates and publish only policy-compliant output without routine manual source selection or manual issue promotion.
