@@ -80,6 +80,11 @@ class Tests(unittest.TestCase):
         self.assertEqual(len(rows),1)
         self.assertEqual(rows[0]["title"],"Обновление прошивки для смартфона")
         self.assertIn("Безопасность",rows[0]["excerpt"])
+    def test_new_specialized_topic_routing(self):
+        for topic in ("gaming","culture","design-living","travel-outdoors","health-science"):
+            self.assertIn(topic,c.radar.STREAMS)
+            feed=replace(self.feed,stream=topic)
+            self.assertEqual(c.radar.classify(feed,"AI agent OpenAI applied in context","technology research"),topic)
     def test_failed_feed_no_new_rows(self):
         with ThreadingHTTPServer(("127.0.0.1",0),Handler) as server:
             port=server.server_port

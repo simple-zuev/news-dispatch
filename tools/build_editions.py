@@ -80,9 +80,11 @@ def validate_media(media):
     if "image" in media: validate_image(media["image"])
     if "video" in media:
         video=media["video"]
-        keys(video,["url","label"],["thumbnail"])
+        keys(video,["url","label"],["thumbnail","duration_seconds"])
         url(video["url"]);plain(video["label"])
         if "thumbnail" in video: validate_image(video["thumbnail"])
+        if "duration_seconds" in video and (type(video["duration_seconds"]) is not int or not 1<=video["duration_seconds"]<=86400):
+            raise ValueError("video duration must be verified integer seconds")
 def validate(data):
     keys(data, ["editions"])
     eds=data["editions"]
@@ -98,13 +100,16 @@ def validate(data):
         if not isinstance(events,list) or (not events)!=(ed["mode"]=="no-news"): raise ValueError("empty edition must explicitly be no-news")
         ids=set(); urls=set()
         for event in events:
-            keys(event, ["id","date","topic","title","status","what","why","sources"], ["next","media"])
+            keys(event, ["id","date","topic","title","status","what","why","sources"], ["next","media","kind"])
             if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,79}", plain(event["id"])) or event["id"] in ids: raise ValueError("invalid or duplicate event id")
             ids.add(event["id"])
             if iso(event["date"])>dt or event["status"] not in LABELS: raise ValueError("event date/status invalid")
             for k in ("topic","title","what","why"): plain(event[k])
             if "next" in event: plain(event["next"])
             if "media" in event: validate_media(event["media"])
+            kind=event.get("kind","news")
+            if kind not in {"news","reading","video"} or (kind=="video" and "video" not in event.get("media",{})):
+                raise ValueError("invalid event kind or missing video link")
             if not isinstance(event["sources"],list) or not event["sources"]: raise ValueError("sources required")
             for source in event["sources"]:
                 keys(source,["name","url"]); plain(source["name"]); link=url(source["url"])
@@ -135,40 +140,92 @@ def figure(image,prefix,lead=False):
     license_link=f' · <a href="{e(relative(image["license"],prefix))}">Лицензия</a>' if "license" in image else ""
     lazy="" if lead else ' loading="lazy"'
     return f'<figure class="media-figure"><img src="{e(relative(image["url"],prefix))}" alt="{e(image["alt"])}" width="{image["width"]}" height="{image["height"]}"{lazy} decoding="async" referrerpolicy="no-referrer"><figcaption>{e(image["credit"])} · <a href="{e(image["source"])}">Источник изображения</a>{license_link}</figcaption></figure>'
-def event_media(ev,prefix,lead=False):
-    media=ev.get("media",{})
-    out=figure(media["image"],prefix,lead) if "image" in media else ""
-    if "video" in media:
-        video=media["video"]
-        thumb=figure(video["thumbnail"],prefix,lead) if "thumbnail" in video else ""
-        out+=thumb+f'<a class="video-link" href="{e(video["url"])}">{e(video["label"])} <span aria-hidden="true">↗</span></a>'
-    return out
 def filter_topic(topic):
-    return "ИИ" if topic=="ИИ" or topic.startswith("ИИ ") else topic
+    if topic=="ИИ" or topic.startswith("ИИ "): return "ИИ"
+    return {"Архитектура и дизайн":"Дизайн и быт","История и культура":"Культура","Кино":"Культура","Музыкальная культура":"Культура","Развлечения":"Культура","Москва и культура":"Москва","Наука и культура":"Наука"}.get(topic,topic)
 def controls(topics,archive=False):
     buttons="" if archive else '<div class="filters" role="group" aria-label="Темы"><button type="button" aria-pressed="true" data-topic="">Все темы</button>'+''.join(f'<button type="button" aria-pressed="false" data-topic="{e(topic)}">{e(topic)}</button>' for topic in topics)+'</div>'
     label="Поиск по архиву" if archive else "Поиск по выпуску"
     return f'<div class="toolbar" data-controls hidden>{buttons}<label class="search"><span class="search-label">Поиск</span><input type="search" placeholder="Найти…" aria-label="{label}" autocomplete="off"></label></div><p class="result-count" data-result-count aria-live="polite"></p>'
-def card(ev,prefix="",lead=False):
+def meta(ev):
+    return f'<p class="card-meta"><span class="topic">{e(ev["topic"])}</span><time datetime="{ev["date"]}">{ev["date"]}</time><span class="status" data-status="{ev["status"]}">{e(LABELS[ev["status"]])}</span></p>'
+def sources(ev):
     links="".join(f'<a href="{e(s["url"])}">{e(s["name"])} ↗</a>' for s in ev["sources"])
-    next_line=f'<div><h3>Что дальше</h3><p>{e(ev["next"])}</p></div>' if "next" in ev else ""
-    what=f'<div class="card-what"><p class="lede">{e(ev["what"])}</p>'
-    why=f'<div class="analysis-block"><h3>Почему важно</h3><p>{e(ev["why"])}</p></div>{next_line}'
-    media=event_media(ev,prefix,lead)
-    if lead:
-        if media: content=f'<div class="lead-text">{what}{why}</div><div class="media-column">{media}</div></div>'
-        else: content=f'<div class="lead-text">{what}</div><div class="card-what">{why}</div></div>'
-    else: content=f'{media}{what}{why}</div>'
-    badge='<span class="lead-label">Главное</span>' if lead else ""
-    return f'<article class="card{" lead" if lead else ""}" id="{e(ev["id"])}" data-searchable data-topic="{e(filter_topic(ev["topic"]))}"><p class="card-meta">{badge}<span class="topic">{e(ev["topic"])}</span><time datetime="{ev["date"]}">{ev["date"]}</time><span class="status" data-status="{ev["status"]}">{e(LABELS[ev["status"]])}</span></p><h2 class="card-title">{e(ev["title"])}</h2>{content}<p class="sources"><strong>Источник:</strong>{links}</p></article>'
+    return f'<p class="sources"><strong>Источник:</strong>{links}</p>'
+def details(ev,include_what=False,include_image=False,prefix="",include_title=False):
+    title=f'<p><strong>Название.</strong> {e(ev["title"])}</p>' if include_title else ""
+    what=f'<p><strong>Что произошло.</strong> {e(ev["what"])}</p>' if include_what else ""
+    next_line=f'<p><strong>Что дальше.</strong> {e(ev["next"])}</p>' if "next" in ev else ""
+    media=ev.get("media",{})
+    image=figure(media["image"],prefix) if include_image and "image" in media else ""
+    return f'<details class="story-details"><summary>Почему важно и детали</summary><div>{title}{what}<p><strong>Почему важно.</strong> {e(ev["why"])}</p>{next_line}{image}</div></details>'
+def next_detail(ev):
+    return f'<details class="story-details"><summary>Что дальше</summary><div><p>{e(ev["next"])}</p></div></details>' if "next" in ev else ""
+def entry_attr(ev,dom_id=None):
+    return f'id="{e(dom_id or ev["id"])}" data-searchable data-event="{e(ev["id"])}" data-topic="{e(filter_topic(ev["topic"]))}"'
+def lead_story(ev,prefix):
+    image=ev.get("media",{}).get("image")
+    visual=figure(image,prefix,lead=True) if image else ""
+    return f'<article class="lead-story" {entry_attr(ev)}><span class="lead-label">Главная история</span>{meta(ev)}<h2>{e(ev["title"])}</h2>{visual}<p class="lead-deck">{e(ev["what"])}</p><p class="lead-why"><strong>Почему важно.</strong> {e(ev["why"])}</p>{next_detail(ev)}{sources(ev)}</article>'
+def news_item(ev,prefix):
+    # A concise factual deck at normal width; complete text and any saved graphic
+    # remain available under details instead of forcing an image in every row.
+    return f'<article class="news-item" {entry_attr(ev)}>{meta(ev)}<h3>{e(ev["title"])}</h3><p class="news-deck">{e(ev["what"])}</p>{details(ev,include_what=True,include_image=True,prefix=prefix)}{sources(ev)}</article>'
+def reading_item(ev,prefix):
+    image=ev.get("media",{}).get("image")
+    visual=figure(image,prefix) if image else ""
+    return f'<article class="reading-item" {entry_attr(ev)}>{visual}{meta(ev)}<h3>{e(ev["title"])}</h3><p>{e(ev["what"])}</p><p class="reading-why"><strong>Почему интересно.</strong> {e(ev["why"])}</p>{next_detail(ev)}{sources(ev)}</article>'
+def duration_label(seconds):
+    if seconds is None: return ""
+    hours,remain=divmod(seconds,3600);minutes,secs=divmod(remain,60)
+    return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
+def video_item(ev,prefix):
+    media=ev["media"];video=media["video"]
+    # Prefer the verified thumbnail. If only a related editorial illustration
+    # exists, credit it as that; no synthetic imitation of a video screenshot.
+    cover=video.get("thumbnail") or media.get("image")
+    if cover:
+        visual=f'<img src="{e(relative(cover["url"],prefix))}" alt="{e(cover["alt"])}" width="{cover["width"]}" height="{cover["height"]}" loading="lazy" decoding="async" referrerpolicy="no-referrer">'
+        license_link=f' · <a href="{e(relative(cover["license"],prefix))}">Лицензия</a>' if "license" in cover else ""
+        credit=f'<p class="video-credit">{e(cover["credit"])} · <a href="{e(cover["source"])}">Изображение</a>{license_link}</p>'
+    else:
+        visual=f'<span class="video-neutral" aria-hidden="true"><span>ВИДЕО · {e(ev["topic"])}</span><span>{e(video["label"])}</span></span>'
+        credit=""
+    duration=duration_label(video.get("duration_seconds"))
+    badge=f'<span class="video-duration" aria-label="Длительность {e(duration)}">{e(duration)}</span>' if duration else ""
+    own=ev.get("kind","news")=="video"
+    heading=ev["title"] if own else video["label"]
+    dom_id=ev["id"] if own else "video-"+ev["id"]
+    cover_link=f'<a class="video-cover" href="{e(video["url"])}" aria-label="{e(video["label"])}">{visual}<span class="play-icon" aria-hidden="true">▶</span>{badge}</a>'
+    context=f'<p class="video-context">{e(ev["what"])}</p>{details(ev,include_what=True,include_title=True)}{sources(ev)}' if own else f'<p class="video-context">{e(ev["title"])}</p>'
+    return f'<article class="video-item" {entry_attr(ev,dom_id)}>{cover_link}{credit}{meta(ev)}<h3><a href="{e(video["url"])}">{e(heading)} ↗</a></h3>{context}</article>'
 def edition(ed,prefix=""):
     topics=list(dict.fromkeys(filter_topic(ev["topic"]) for ev in ed["events"]))
     weekly=f'<section class="weekly"><h2>Итоги недели</h2><p>{e(ed["weekly_summary"])}</p></section>' if "weekly_summary" in ed else ""
-    head=f'<section class="edition-header"><p class="eyebrow"><span class="mode">{e(MODES[ed["mode"]])}</span> <time datetime="{ed["date"]}">{ed["date"]}</time></p><div class="heading-row"><h1>Главное в выпуске</h1><p class="edition-count"><strong>{len(ed["events"])}</strong> событий</p></div><details class="coverage"><summary>Охват выпуска и актуальность</summary><p>{e(ed["scope"])}</p><p class="freshness">Дата выпуска фиксирована; после неё сведения не обновлялись.</p></details></section>'
+    news=[ev for ev in ed["events"] if ev.get("kind","news")=="news"]
+    reading=[ev for ev in ed["events"] if ev.get("kind","news")=="reading"]
+    videos=[ev for ev in ed["events"] if "video" in ev.get("media",{})]
+    links=[]
+    if news: links.append('<a href="#news">Новости</a>')
+    if reading: links.append('<a href="#reading">Почитать</a>')
+    if videos: links.append('<a href="#videos">Видео</a>')
+    shortcuts=f'<nav class="section-nav" aria-label="Разделы выпуска">{"".join(links)}</nav>' if links else ""
+    head=f'<section class="edition-header"><p class="eyebrow"><span class="mode">{e(MODES[ed["mode"]])}</span> <time datetime="{ed["date"]}">{ed["date"]}</time></p><div class="heading-row"><h1>Главное в выпуске</h1><p class="edition-count"><strong>{len(ed["events"])}</strong> событий</p></div><details class="coverage"><summary>Охват выпуска и актуальность</summary><p>{e(ed["scope"])}</p><p class="freshness">Дата выпуска фиксирована; после неё сведения не обновлялись.</p></details>{shortcuts}</section>'
     if not ed["events"]:
         return head+weekly+'<p class="empty">При указанном охвате значимых событий не отобрано. Это не утверждение об отсутствии новостей вообще.</p>'
-    cards="".join(card(ev,prefix,i==0) for i,ev in enumerate(ed["events"]))
-    return head+weekly+controls(topics)+f'<div class="card-grid">{cards}</div><p class="empty" data-empty hidden>По этому запросу событий не найдено.</p>'
+    front=""
+    if news:
+        lead=f'<section class="lead-section" data-section>{lead_story(news[0],prefix)}</section>'
+        brief=f'<section class="news-section" id="news" data-section><div class="section-heading"><h2>Новости</h2><span>кратко</span></div><div class="news-list">{"".join(news_item(ev,prefix) for ev in news[1:])}</div></section>' if len(news)>1 else ""
+        front=f'<div class="front-grid" data-front>{"".join([lead,brief])}</div>'
+        if not brief: front=front.replace('class="lead-section"', 'class="lead-section" id="news"',1)
+    watch=""
+    if videos:
+        watch=f'<section class="magazine-section" id="videos" data-section><div class="section-heading"><h2>Смотреть</h2><span>Видео от источников · {"листайте →" if len(videos)>1 else "оригинал"}</span></div><div class="video-track" role="region" aria-label="Подборка видео, горизонтальная прокрутка" tabindex="0" data-count="{len(videos)}">{"".join(video_item(ev,prefix) for ev in videos)}</div></section>'
+    read=""
+    if reading:
+        read=f'<section class="magazine-section" id="reading" data-section><div class="section-heading"><h2>Почитать и узнать</h2><span>Исследования · идеи · опыт</span></div><div class="reading-grid">{"".join(reading_item(ev,prefix) for ev in reading)}</div></section>'
+    return head+weekly+controls(topics)+front+watch+read+'<p class="empty" data-empty hidden>По этому запросу событий не найдено.</p>'
 def copy_assets(eds,out):
     dst=out/"edition-assets";dst.mkdir(exist_ok=True)
     for name in ("reader.css","reader.js"):

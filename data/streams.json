@@ -278,6 +278,146 @@
       ]
     },
     {
+      "slug": "gaming",
+      "title": "Игры",
+      "label": "Редакционная проверка",
+      "description": "Новые игры, обновления, студии, обзоры, игровые технологии и практический опыт.",
+      "strict": false,
+      "review_level": "standard_public_review",
+      "min_publish_items": 1,
+      "regions": [
+        "russia",
+        "world",
+        "global"
+      ],
+      "keywords": [
+        "game release",
+        "game update",
+        "gaming",
+        "steam",
+        "playstation",
+        "xbox",
+        "nintendo",
+        "gameplay",
+        "игра",
+        "игры",
+        "релиз игры",
+        "игровая индустрия",
+        "патч"
+      ]
+    },
+    {
+      "slug": "culture",
+      "title": "Культура",
+      "label": "Редакционная проверка",
+      "description": "Литература, кино, музыка, история, выставки, явления и содержательные разговоры.",
+      "strict": false,
+      "review_level": "standard_public_review",
+      "min_publish_items": 1,
+      "regions": [
+        "russia",
+        "world",
+        "global"
+      ],
+      "keywords": [
+        "literature",
+        "film",
+        "cinema",
+        "museum",
+        "exhibition",
+        "cultural history",
+        "book review",
+        "литература",
+        "книги",
+        "кино",
+        "фильм",
+        "история культуры",
+        "выставка",
+        "театр"
+      ]
+    },
+    {
+      "slug": "design-living",
+      "title": "Дизайн и быт",
+      "label": "Редакционная проверка",
+      "description": "Промышленный дизайн, архитектура, интерьер, эргономика и повседневные практики.",
+      "strict": false,
+      "review_level": "standard_public_review",
+      "min_publish_items": 1,
+      "regions": [
+        "russia",
+        "world",
+        "global"
+      ],
+      "keywords": [
+        "industrial design",
+        "interior design",
+        "product design",
+        "architecture",
+        "ergonomics",
+        "lighting",
+        "дизайн",
+        "архитектура",
+        "интерьер",
+        "эргономика",
+        "ремонт"
+      ]
+    },
+    {
+      "slug": "travel-outdoors",
+      "title": "Путешествия и outdoor",
+      "label": "Редакционная проверка",
+      "description": "Места, маршруты, природа, путешествия, туризм и опыт активного отдыха.",
+      "strict": false,
+      "review_level": "standard_public_review",
+      "min_publish_items": 1,
+      "regions": [
+        "russia",
+        "world",
+        "global"
+      ],
+      "keywords": [
+        "travel",
+        "hiking",
+        "outdoors",
+        "trail",
+        "national park",
+        "tourism",
+        "путешествия",
+        "маршрут",
+        "поход",
+        "туризм",
+        "природный парк"
+      ]
+    },
+    {
+      "slug": "health-science",
+      "title": "Здоровье и наука",
+      "label": "Строгая проверка",
+      "description": "Доказательная информация о здоровье, поведении, движении и биомедицинских исследованиях, без персональных диагнозов.",
+      "strict": true,
+      "review_level": "strict_publication_review",
+      "min_publish_items": 1,
+      "regions": [
+        "russia",
+        "world",
+        "global"
+      ],
+      "keywords": [
+        "clinical trial",
+        "public health",
+        "health research",
+        "exercise",
+        "sleep study",
+        "nutrition research",
+        "клиническое исследование",
+        "здоровье",
+        "движение",
+        "сон",
+        "профилактика"
+      ]
+    },
+    {
       "slug": "general",
       "title": "Общий радар",
       "label": "Редакционная проверка",

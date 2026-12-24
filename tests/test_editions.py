@@ -55,6 +55,35 @@ class EditionTests(unittest.TestCase):
             with self.assertRaises(ValueError): validate(bad)
         bad=copy.deepcopy(ed);bad["editions"][0]["events"][0]["media"]["video"]["url"]="javascript:alert(1)"
         with self.assertRaises(ValueError): validate(bad)
+    def test_magazine_kinds_and_duration(self):
+        data=copy.deepcopy(self.data);events=data["editions"][0]["events"];base=events[0]
+        def make(id,kind):
+            item=copy.deepcopy(base);item.update(id=id,kind=kind,title=f"Fixture {kind}",sources=[{"name":"Fixture","url":f"https://example.com/{id}"}]);return item
+        brief=make("brief","news");reading=make("reading","reading")
+        video=make("watch","video");video["media"]={"video":{"url":"https://example.com/watch","label":"Original video","duration_seconds":3769}}
+        attached=make("attached","news");attached["media"]={"video":{"url":"https://example.com/attached-video","label":"Related video"}}
+        events.extend([brief,reading,video,attached])
+        with tempfile.TemporaryDirectory() as d:
+            build(validate(data),Path(d))
+            result=(Path(d)/"index.html").read_text()
+            self.assertIn('class="lead-story" id="fixture"',result)
+            self.assertIn('class="news-item" id="brief"',result)
+            self.assertIn('class="reading-item" id="reading"',result)
+            self.assertIn('class="video-item" id="watch"',result)
+            self.assertIn('class="video-item" id="video-attached"',result)
+            self.assertIn('data-event="attached"',result)
+            self.assertEqual(result.count("video-duration"),1)
+            self.assertIn("1:02:49",result)
+            self.assertNotIn("<iframe",result)
+            self.assertNotIn("<video",result)
+        for invalid in ("other",None):
+            bad=copy.deepcopy(data);bad["editions"][0]["events"][0]["kind"]=invalid
+            with self.assertRaises(ValueError): validate(bad)
+        bad=copy.deepcopy(data);bad["editions"][0]["events"][3].pop("media")
+        with self.assertRaises(ValueError): validate(bad)
+        for value in (0,-1,True,"36"):
+            bad=copy.deepcopy(data);bad["editions"][0]["events"][3]["media"]["video"]["duration_seconds"]=value
+            with self.assertRaises(ValueError): validate(bad)
     def test_no_news(self):
         ed={"date":"2026-12-24","mode":"no-news","scope":"Ограниченный обзор источников.","events":[],"weekly_summary":"Вывод недели из опубликованных выпусков."}
         with tempfile.TemporaryDirectory() as d:

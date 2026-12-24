@@ -38,7 +38,9 @@ jobs:
             edition-feeds-v3-${{ runner.os }}-${{ steps.day.outputs.value }}-
             edition-feeds-v3-${{ runner.os }}-
       - name: Verify offline collection contract
-        run: python -m unittest discover -s tests -p test_collect_editions.py
+        run: |
+          python tools/validate_stream_registry.py
+          python -m unittest discover -s tests -p test_collect_editions.py
       - name: Collect once and project bounded shortlist
         timeout-minutes: 4
         run: |
