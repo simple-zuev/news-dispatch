@@ -407,7 +407,7 @@ def semantic_candidate(feed_stream: str, haystack: str) -> str | None:
     """
     # Narrow editorial sources retain their declared lane; generic AI/tech terms
     # inside a game, cultural or health story do not erase its topic.
-    if feed_stream in {"gaming","culture","design-living","travel-outdoors","health-science"}:
+    if feed_stream in {"gaming","culture","design-living","travel-outdoors","health-science","watches"}:
         return None
 
     if feed_stream == "finance" and explicit_stream_match("crypto-finance", haystack):

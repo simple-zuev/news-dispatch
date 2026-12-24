@@ -51,6 +51,23 @@ class Tests(unittest.TestCase):
         rows,_=c.parse(self.feed,RSS,NOW);item=rows[0]
         many=[dict(item,title=f"Separate topic {i}",url=f"https://example.com/{i}") for i in range(10)]
         groups,n,g=c.shortlist(many,NOW,36,25);self.assertEqual((len(groups),n,g),(3,10,10))
+    def test_shortlist_preserves_eligible_niche_stream(self):
+        rows,_=c.parse(self.feed,RSS,NOW);item=rows[0]
+        noisy=[dict(item,title=f"Separate AI update {i}",url=f"https://example.com/ai-{i:02}",publisher_id=f"ai-paper-{i//4}",stream="ai",score=20) for i in range(40)]
+        watch=dict(item,title="Watch release",url="https://example.net/watch",publisher_id="watch-editor",stream="watches",score=3)
+        edc=dict(item,title="EDC article",url="https://example.net/edc",publisher_id="edc-editor",stream="gear-style-edc",score=2)
+        travel=dict(item,title="Trail report",url="https://example.org/trail",publisher_id="travel-editor",stream="travel-outdoors",score=1)
+        candidates=noisy+[watch,edc,travel,watch]
+        selected,nfresh,ngroups=c.shortlist(candidates,NOW,36,25)
+        actual=[g["event"] for g in selected]
+        self.assertEqual((len(actual),nfresh,ngroups),(25,44,43))
+        self.assertIn(watch["url"],[r["url"] for r in actual])
+        self.assertIn(travel["url"],[r["url"] for r in actual])
+        self.assertIn(edc["url"],[r["url"] for r in actual])
+        self.assertEqual(len({r["url"] for r in actual}),25)
+        self.assertTrue(all(sum(r["publisher_id"]==p for r in actual)<=3 for p in {r["publisher_id"] for r in actual}))
+        self.assertEqual(c.shortlist(list(reversed(candidates)),NOW,36,25)[0],selected)
+        self.assertEqual({g["event"]["stream"] for g in c.shortlist(candidates,NOW,36,2)[0]},{"ai","watches"})
     def test_public_artifact_projection(self):
         rows,_=c.parse(self.feed,RSS,NOW);item=rows[0]
         item["excerpt"]=" ".join(["word"]*50)
@@ -81,10 +98,18 @@ class Tests(unittest.TestCase):
         self.assertEqual(rows[0]["title"],"Обновление прошивки для смартфона")
         self.assertIn("Безопасность",rows[0]["excerpt"])
     def test_new_specialized_topic_routing(self):
-        for topic in ("gaming","culture","design-living","travel-outdoors","health-science"):
+        for topic in ("gaming","culture","design-living","travel-outdoors","health-science","watches"):
             self.assertIn(topic,c.radar.STREAMS)
             feed=replace(self.feed,stream=topic)
             self.assertEqual(c.radar.classify(feed,"AI agent OpenAI applied in context","technology research"),topic)
+        feeds,_=c.radar.load_config(ROOT/"sources/feeds.json")
+        watch=next(f for f in feeds if f.id=="worn-and-wound")
+        edc=next(f for f in feeds if f.id=="everydaycarry-edc")
+        self.assertEqual(watch.stream,"watches")
+        self.assertEqual(edc.stream,"gear-style-edc")
+        self.assertEqual(c.radar.classify(watch,"AI agents and a chronograph","Watchmaking research"),"watches")
+        self.assertGreaterEqual(c.radar.relevance_score(watch,"Mechanical watch release","Automatic watch movement and chronograph"),watch.min_relevance_score)
+        self.assertLess(c.radar.relevance_score(watch,"Backpack material design","Gear collaboration and new collection"),watch.min_relevance_score)
     def test_failed_feed_no_new_rows(self):
         with ThreadingHTTPServer(("127.0.0.1",0),Handler) as server:
             port=server.server_port

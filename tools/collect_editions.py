@@ -96,19 +96,26 @@ def shortlist(rows,now,hours,limit,seen=None):
         row["rank"]=float(row["score"])+max(0,1-(now-dt).total_seconds()/(hours*3600))-(2.0 if revision else 0.0)
         fresh.append(row)
     groups=[]
-    for row in sorted(fresh,key=lambda r:(-r["rank"],r["url"])):
+    for row in sorted(fresh,key=lambda r:(-r["rank"],r["url"],r["publisher_id"],r["feed_id"],original_title(r),r["published"])):
         match=next((group for group in groups if row["url"] in group["urls"] or same_event(group["representative"],row)),None)
         if match is None:
             groups.append({"representative":row,"sources":[row],"urls":{row["url"]}})
         elif row["url"] not in match["urls"] and len(match["sources"])<3:
             match["sources"].append(row);match["urls"].add(row["url"])
-    selected=[]; counts={}
-    for group in groups:
-        publisher=group["representative"]["publisher_id"]
-        if counts.get(publisher,0)>=3: continue
-        selected.append({"event":group["representative"],"sources":group["sources"]})
-        counts[publisher]=counts.get(publisher,0)+1
-        if len(selected)>=limit: break
+    # Preserve the strongest eligible candidate per covered stream before
+    # allowing high-volume streams to fill the remaining editorial shortlist.
+    # This is not a publication quota and never relaxes the publisher cap.
+    chosen=set(); counts={}; covered=set()
+    for diverse_only in (True,False):
+        for i,group in enumerate(groups):
+            if len(chosen)>=limit: break
+            event=group["representative"]
+            publisher=event["publisher_id"];stream=event["stream"]
+            if i in chosen or counts.get(publisher,0)>=3 or (diverse_only and stream in covered):
+                continue
+            chosen.add(i);covered.add(stream)
+            counts[publisher]=counts.get(publisher,0)+1
+    selected=[{"event":groups[i]["representative"],"sources":groups[i]["sources"]} for i in sorted(chosen)]
     return selected,len(fresh),len(groups)
 def read_json(path,default):
     if not path.exists(): return default

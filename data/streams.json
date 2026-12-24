@@ -166,6 +166,39 @@
       ]
     },
     {
+      "slug": "watches",
+      "title": "Часы и часовое дело",
+      "label": "Редакционная проверка",
+      "description": "Наручные механические и кварцевые часы, часовые механизмы, хронографы, материалы, дизайн, независимые обзоры и новости часовой индустрии без рекламных подборок.",
+      "strict": false,
+      "review_level": "standard_public_review",
+      "min_publish_items": 1,
+      "regions": [
+        "world",
+        "global"
+      ],
+      "keywords": [
+        "wristwatch",
+        "watchmaking",
+        "horology",
+        "chronograph",
+        "timepiece",
+        "mechanical watch",
+        "quartz watch",
+        "automatic watch",
+        "dive watch",
+        "field watch",
+        "tool watch",
+        "watch movement",
+        "watch dial",
+        "watch strap",
+        "наручные часы",
+        "часовой механизм",
+        "часовое дело",
+        "хронограф"
+      ]
+    },
+    {
       "slug": "moscow-city",
       "title": "Москва: события и места",
       "label": "Редакционная проверка",
