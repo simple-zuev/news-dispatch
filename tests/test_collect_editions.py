@@ -65,6 +65,21 @@ class Tests(unittest.TestCase):
         self.assertNotIn("DO NOT COPY",str(artifact))
         self.assertNotIn("token=secret",str(artifact))
         self.assertNotIn("not exported",str(artifact))
+    def test_windows_1251_and_ad_filter(self):
+        feeds,_=c.radar.load_config(ROOT/"sources/feeds.json")
+        feed=next(f for f in feeds if f.id=="4pda-news")
+        rss=(
+            '<?xml version="1.0" encoding="windows-1251"?>'
+            '<rss><channel>'
+            '<item><title>Обновление прошивки для смартфона</title><link>https://example.com/update</link><pubDate>Wed, 23 Dec 2026 22:30:00 GMT</pubDate><description>Безопасность и производительность.</description></item>'
+            '<item><title>Реклама: смартфон по промокоду</title><link>https://example.com/ad</link><pubDate>Wed, 23 Dec 2026 22:30:00 GMT</pubDate><description>Промокод</description></item>'
+            '</channel></rss>'
+        ).encode("cp1251")
+        rows,undated=c.parse(feed,rss,NOW)
+        self.assertEqual(undated,0)
+        self.assertEqual(len(rows),1)
+        self.assertEqual(rows[0]["title"],"Обновление прошивки для смартфона")
+        self.assertIn("Безопасность",rows[0]["excerpt"])
     def test_failed_feed_no_new_rows(self):
         with ThreadingHTTPServer(("127.0.0.1",0),Handler) as server:
             port=server.server_port
