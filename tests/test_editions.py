@@ -37,6 +37,24 @@ class EditionTests(unittest.TestCase):
         ):
             d=copy.deepcopy(self.data);mutation(d["editions"][0])
             with self.assertRaises(ValueError): validate(d)
+    def test_vetted_media_and_video_links(self):
+        media={"image":{"url":"edition-assets/media/astra-limits.svg","source":"https://example.com/image","alt":"Тестовая диаграмма","credit":"Источник / редакция","width":800,"height":420},"video":{"url":"https://example.com/video","label":"Смотреть оригинал"}}
+        ed=copy.deepcopy(self.data);ed["editions"][0]["events"][0]["media"]=media
+        with tempfile.TemporaryDirectory() as d:
+            build(validate(ed),Path(d))
+            result=(Path(d)/"index.html").read_text()
+            self.assertTrue((Path(d)/"edition-assets/media/astra-limits.svg").is_file())
+            self.assertTrue((Path(d)/"edition-assets/reader.css").is_file())
+            self.assertIn('alt="Тестовая диаграмма"',result)
+            self.assertIn("Источник / редакция",result)
+            self.assertIn('href="https://example.com/video"',result)
+            self.assertNotIn("<iframe",result)
+            self.assertNotIn("<video",result)
+        for key,value in (("url","../private.png"),("url","https://127.0.0.1/image"),("alt",""),("source","http://example.com"),("width",0)):
+            bad=copy.deepcopy(ed);bad["editions"][0]["events"][0]["media"]["image"][key]=value
+            with self.assertRaises(ValueError): validate(bad)
+        bad=copy.deepcopy(ed);bad["editions"][0]["events"][0]["media"]["video"]["url"]="javascript:alert(1)"
+        with self.assertRaises(ValueError): validate(bad)
     def test_no_news(self):
         ed={"date":"2026-12-24","mode":"no-news","scope":"Ограниченный обзор источников.","events":[],"weekly_summary":"Вывод недели из опубликованных выпусков."}
         with tempfile.TemporaryDirectory() as d:

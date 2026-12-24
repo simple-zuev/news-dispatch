@@ -19,7 +19,17 @@
               "name": "OpenAI",
               "url": "https://openai.com/index/introducing-gpt-6-3-astra/"
             }
-          ]
+          ],
+          "media": {
+            "image": {
+              "url": "edition-assets/media/astra-limits.svg",
+              "source": "https://openai.com/index/introducing-gpt-6-3-astra/",
+              "alt": "OpenAI заявляет: лимиты Plus, Pro и Business для GPT-6.3 Astra в 3 раза выше, чем для GPT-6.2 Astra.",
+              "credit": "Инфографика News Dispatch по заявлению OpenAI",
+              "width": 800,
+              "height": 420
+            }
+          }
         },
         {
           "id": "p2s-beta",
@@ -35,7 +45,17 @@
               "name": "Bambu Lab Community (SupportAssistant)",
               "url": "https://forum.bambulab.com/t/p2s-firmware-v01-03-00-88-now-in-public-beta/264847"
             }
-          ]
+          ],
+          "media": {
+            "image": {
+              "url": "edition-assets/media/p2s-beta.svg",
+              "source": "https://forum.bambulab.com/t/p2s-firmware-v01-03-00-88-now-in-public-beta/264847",
+              "alt": "Публичная бета, не стабильный релиз: поддержка Cool Plate SuperTack, уведомление об отключении AMS и улучшено обнаружение посторонних предметов.",
+              "credit": "Инфографика News Dispatch по списку изменений Bambu Lab",
+              "width": 800,
+              "height": 420
+            }
+          }
         },
         {
           "id": "gaia-apod",
@@ -50,7 +70,22 @@
               "name": "NASA Science / APOD",
               "url": "https://science.nasa.gov/image-article/apod-2026-december-22-stars-dance-and-sing-with-gaia/"
             }
-          ]
+          ],
+          "media": {
+            "image": {
+              "url": "edition-assets/media/gaia.webp",
+              "source": "https://www.esa.int/media/about-us/directorates/science/gaia/gaia-sees-and-hears-stars-dancing-across-the-sky",
+              "alt": "Визуализация годового параллакса и собственного движения звёзд Gaia.",
+              "credit": "ESA/Gaia/DPAC; анимация Valentin Reichel, фоновое изображение A. Moitinho",
+              "width": 1660,
+              "height": 830,
+              "license": "https://creativecommons.org/licenses/by-sa/3.0/igo/"
+            },
+            "video": {
+              "url": "https://www.esa.int/media/about-us/directorates/science/gaia/gaia-sees-and-hears-stars-dancing-across-the-sky",
+              "label": "Смотреть оригинал ESA · 36 с"
+            }
+          }
         },
         {
           "id": "cbr-cfa-project",
@@ -66,7 +101,17 @@
               "name": "Банк России",
               "url": "https://www.cbr.ru/press/event/?id=33080"
             }
-          ]
+          ],
+          "media": {
+            "image": {
+              "url": "edition-assets/media/cbr-draft.svg",
+              "source": "https://www.cbr.ru/press/event/?id=33080",
+              "alt": "Проект ЦБ: минимум выпуска ЦФА 1 млрд рублей, УЦП 500 млн рублей; срок исполнения УЦП не более года.",
+              "credit": "Инфографика News Dispatch по проекту Банка России",
+              "width": 800,
+              "height": 420
+            }
+          }
         },
         {
           "id": "multiagent-cost-study",
@@ -82,7 +127,17 @@
               "name": "arXiv — препринт",
               "url": "https://arxiv.org/abs/2612.38051"
             }
-          ]
+          ],
+          "media": {
+            "image": {
+              "url": "edition-assets/media/mas-cost.svg",
+              "source": "https://arxiv.org/abs/2612.38051",
+              "alt": "В одном варианте согласования MAS-Babel сопоставимый результат стоил 33–61% от стоимости лучшей проверенной одиночной модели.",
+              "credit": "Инфографика News Dispatch по препринту MAS-Babel",
+              "width": 800,
+              "height": 420
+            }
+          }
         },
         {
           "id": "skillspector",
@@ -98,7 +153,17 @@
               "name": "arXiv — препринт",
               "url": "https://arxiv.org/abs/2612.38115"
             }
-          ]
+          ],
+          "media": {
+            "image": {
+              "url": "edition-assets/media/skillspector.svg",
+              "source": "https://arxiv.org/abs/2612.38115",
+              "alt": "SkillSpector рассматривает инструкции, метаданные, разрешения, зависимости и код; детерминированные проверки для контроля, оценки ИИ — подсказки для ревью.",
+              "credit": "Схема News Dispatch по препринту SkillSpector; не оценка точности",
+              "width": 800,
+              "height": 420
+            }
+          }
         },
         {
           "id": "surge-xt-140",
@@ -117,7 +182,22 @@
               "name": "Официальные загрузки",
               "url": "https://surge-synth-team.org/surge-xt/downloads/"
             }
-          ]
+          ],
+          "media": {
+            "image": {
+              "url": "edition-assets/media/surge-interface.png",
+              "source": "https://github.com/surge-synthesizer/surge-synth-team.org/blob/master/src/content/products/surge-xt/images/hero_light.png",
+              "alt": "Интерфейс программного синтезатора Surge XT.",
+              "credit": "Surge Synth Team, GPL-3.0",
+              "width": 1804,
+              "height": 975,
+              "license": "edition-assets/media/surge-gpl-3.txt"
+            },
+            "video": {
+              "url": "https://surge-synth-team.org/surge-xt/",
+              "label": "Демонстрации Surge XT"
+            }
+          }
         }
       ]
     }

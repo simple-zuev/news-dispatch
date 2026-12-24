@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="420" viewBox="0 0 800 420">
+<rect width="800" height="420" rx="18" fill="#443950"/>
+<g font-family="system-ui,sans-serif" fill="#f7f3f7">
+<text x="40" y="55" font-size="22" font-weight="700" letter-spacing="1.5">SKILLSPECTOR · ПРЕПРИНТ</text>
+<rect x="40" y="78" width="720" height="68" rx="9" fill="#5b4b6c"/>
+<text x="60" y="108" font-size="19" font-weight="700">На входе: агентный навык</text>
+<text x="60" y="132" font-size="17">инструкции · метаданные · разрешения · зависимости · код</text>
+<path d="M400 146V166M400 166H220V189M400 166H580V189" stroke="#d1bfdc" stroke-width="3" fill="none"/>
+<rect x="40" y="190" width="350" height="106" rx="8" fill="#7faeaa"/>
+<g fill="#203936"><text x="58" y="226" font-size="20" font-weight="700">Детерминированно</text><text x="58" y="254" font-size="19">Проверки для контроля</text><text x="58" y="281" font-size="17">Правила и проверки кода</text></g>
+<rect x="410" y="190" width="350" height="106" rx="8" fill="#6b5b7d"/>
+<text x="428" y="226" font-size="20" font-weight="700">Оценки ИИ</text><text x="428" y="254" font-size="19">Подсказки для ревью</text><text x="428" y="281" font-size="17">Не самостоятельный допуск</text>
+<path d="M40 320H760" stroke="#9e89ab"/>
+<text x="40" y="360" font-size="19">Концепция авторов; точность всей экосистемы</text>
+<text x="40" y="388" font-size="19">не установлена.</text>
+</g></svg>

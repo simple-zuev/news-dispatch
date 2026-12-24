@@ -1585,6 +1585,22 @@
       "penalty_keywords": ["price", "limited edition", "drop", "shopping", "buy"],
       "min_relevance_score": 0.55,
       "tags": ["edc", "carry", "design", "materials", "practical-gear"]
+    },
+    {
+      "id": "rozetked-news",
+      "title": "Rozetked",
+      "url": "https://rozetked.me/rss.xml",
+      "stream": "tech-hardware-software",
+      "source_type": "Технологическое медиа",
+      "source_class": "specialized_media",
+      "priority": 0.74,
+      "language": "ru",
+      "translation_required": false,
+      "include_keywords": ["android", "windows", "linux", "apple", "google", "смартфон", "ноутбук", "прошивка", "обновление", "обновления", "приложение", "процессор", "видеокарта", "безопасность", "производительность", "драйвер", "релиз", "тест"],
+      "exclude_keywords": ["реклама", "партнёрский материал", "партнерский материал", "промокод", "розыгрыш", "распродажа", "купить со скидкой", "утечка"],
+      "boost_keywords": ["обновление", "релиз", "прошивка", "безопасность", "производительность", "тест"],
+      "min_relevance_score": 0.45,
+      "tags": ["technology", "hardware", "software", "mobile", "russia"]
     }
   ]
 }

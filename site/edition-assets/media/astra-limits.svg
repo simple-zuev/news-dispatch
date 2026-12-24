@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="420" viewBox="0 0 800 420">
+<rect width="800" height="420" rx="18" fill="#133b3b"/>
+<path d="M40 104H760M40 326H760" stroke="#54817b" stroke-width="1"/>
+<g font-family="system-ui,sans-serif" fill="#f3f5ec">
+<text x="40" y="58" font-size="21" font-weight="600" letter-spacing="2">GPT-6.3 ASTRA</text>
+<text x="40" y="234" font-size="120" font-weight="800" fill="#8addc8">3×</text>
+<text x="350" y="172" font-size="27" font-weight="700">лимиты использования</text>
+<text x="350" y="213" font-size="22">по сравнению с GPT-6.2 Astra</text>
+<text x="350" y="254" font-size="20" fill="#c3d7d0">Plus · Pro · Business</text>
+<text x="40" y="374" font-size="19" fill="#c3d7d0">Заявление OpenAI, 23.12.2026 · не независимый тест</text>
+</g></svg>
