@@ -72,6 +72,10 @@ class EditionTests(unittest.TestCase):
             self.assertIn('aria-hidden="true" focusable="false"',result)
             self.assertIn('aria-label="Следующие видео"',result)
             self.assertIn('class="news-item" id="brief"',result)
+            brief_html=result.split('class="news-item" id="brief"',1)[1].split('</article>',1)[0]
+            self.assertEqual(brief_html.count("Тестовый факт."),1)
+            self.assertIn('data-reset hidden',result)
+            self.assertIn('class="front-grid" id="news" data-front',result)
             self.assertIn('class="reading-item" id="reading"',result)
             self.assertIn('class="video-item" id="watch"',result)
             self.assertIn('class="video-item" id="video-attached"',result)
@@ -88,6 +92,36 @@ class EditionTests(unittest.TestCase):
         for value in (0,-1,True,"36"):
             bad=copy.deepcopy(data);bad["editions"][0]["events"][3]["media"]["video"]["duration_seconds"]=value
             with self.assertRaises(ValueError): validate(bad)
+    def test_native_visuals(self):
+        source="https://example.com/article"
+        common={"title":"Фактические данные", "source":source, "note":"По заявлению источника"}
+        variants=[
+            dict(common,kind="metric",value="3×",baseline="Базовый уровень = 100%"),
+            dict(common,kind="comparison",unit="млн ₽",items=[{"label":"A","value":1000},{"label":"B","value":500}]),
+            dict(common,kind="flow",steps=[{"label":"Вход","text":"Описание"},{"label":"Проверка","text":"Ревью"}]),
+        ]
+        for visual in variants:
+            draft=copy.deepcopy(self.data)
+            draft["editions"][0]["events"][0]["media"]={"visual":visual}
+            with tempfile.TemporaryDirectory() as d:
+                build(validate(draft),Path(d))
+                result=(Path(d)/"index.html").read_text()
+                self.assertIn(f'data-visual-kind="{visual["kind"]}"',result)
+                self.assertIn("Первоисточник",result)
+                self.assertIn('href="https://example.com/article"',result)
+                if visual["kind"]=="comparison":
+                    self.assertIn('style="width:100.000000%"',result)
+                    self.assertIn('style="width:50.000000%"',result)
+                    self.assertIn('500 млн ₽',result)
+            for mutation in ({"source":"https://example.com/other"},{"kind":"unknown"},{"html":"<script>"}):
+                bad=copy.deepcopy(draft)
+                bad["editions"][0]["events"][0]["media"]["visual"].update(mutation)
+                with self.assertRaises(ValueError): validate(bad)
+        bad=copy.deepcopy(self.data)
+        visual=dict(variants[1])
+        visual["items"]=[{"label":"A","value":True},{"label":"B","value":1}]
+        bad["editions"][0]["events"][0]["media"]={"visual":visual}
+        with self.assertRaises(ValueError): validate(bad)
     def test_no_news(self):
         ed={"date":"2026-12-24","mode":"no-news","scope":"Ограниченный обзор источников.","events":[],"weekly_summary":"Вывод недели из опубликованных выпусков."}
         with tempfile.TemporaryDirectory() as d:

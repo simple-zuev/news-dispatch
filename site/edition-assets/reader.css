@@ -144,3 +144,32 @@ body{line-height:1.6}
 .video-neutral{color:var(--muted)}
 .play-icon{background:#302b27;color:#fffdf9;border-color:#e0d4c6}
 .video-duration{background:#302b27}
+
+/* Responsive editorial data visuals are HTML, not shrunk text in raster/SVG. */
+.data-visual{margin:var(--s2) 0;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:var(--s4);min-width:0;display:grid;gap:var(--s3)}
+.data-visual .visual-title{font-size:16px;line-height:1.45;font-weight:650;margin:0}
+.data-visual .metric-value{font-size:clamp(2rem,4vw,3rem);line-height:1.15;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.04em;color:var(--accent);margin:0}
+.data-visual .metric-baseline,.data-visual figcaption,.data-visual li{font-size:16px;line-height:1.5;margin:0}
+.data-visual figcaption{color:var(--muted);border-top:1px solid var(--line);padding-top:var(--s2)}
+.comparison-values,.visual-flow{list-style:none;padding:0;margin:0;display:grid;gap:var(--s3)}
+.comparison-label{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s2);flex-wrap:wrap}
+.comparison-track{height:12px;background:var(--accent-soft);border-radius:3px;margin-top:var(--s1);overflow:hidden}
+.comparison-track span{height:100%;display:block;background:var(--accent);border-radius:3px}
+.visual-flow{counter-reset:stage;gap:var(--s2)}
+.visual-flow li{position:relative;padding-left:34px;display:grid;gap:var(--s1);counter-increment:stage}
+.visual-flow li::before{content:counter(stage);position:absolute;left:0;top:0;width:24px;height:24px;display:grid;place-items:center;background:var(--accent-soft);border-radius:50%;font-weight:650;color:var(--ink)}
+.visual-flow li:not(:last-child)::after{content:"";position:absolute;left:11px;width:2px;top:30px;bottom:-4px;background:var(--line)}
+.visual-flow span{color:var(--muted)}
+.story-details .data-visual{margin:var(--s3) 0}
+
+/* Search/filters remain the only counter and unreachable section links disappear. */
+.filter-status{display:flex;align-items:center;gap:12px;min-width:0;flex:1 0 100%;margin-bottom:var(--s2);flex-wrap:wrap}
+.toolbar .filter-status .result-count{flex:0 1 auto;margin:0}
+.reset-filter{font-size:13px;font-weight:650;color:var(--accent);border:1px solid var(--line);border-radius:8px;min-height:32px;padding:4px 10px;background:var(--surface)}
+@media(min-width:1200px){.filter-status{grid-area:result;margin-bottom:0}.toolbar{padding-bottom:var(--s2)}}
+.section-nav{min-height:0}
+@media(max-width:600px){
+ .video-item h3{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+ .video-item .video-context:has(+.story-details){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+}
+@media(max-width:600px){#videos{margin-bottom:var(--s4)}#videos .video-track{padding-bottom:var(--s2)}#videos+.magazine-section{margin-top:var(--s4)}}

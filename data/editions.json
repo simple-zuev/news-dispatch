@@ -21,13 +21,13 @@
             }
           ],
           "media": {
-            "image": {
-              "url": "edition-assets/media/astra-limits.svg",
+            "visual": {
+              "kind": "metric",
+              "title": "Лимиты использования",
               "source": "https://openai.com/index/introducing-gpt-6-3-astra/",
-              "alt": "OpenAI заявляет: лимиты Plus, Pro и Business для GPT-6.3 Astra в 3 раза выше, чем для GPT-6.2 Astra.",
-              "credit": "Инфографика News Dispatch по заявлению OpenAI",
-              "width": 800,
-              "height": 420
+              "note": "Заявление OpenAI от 23 декабря 2026 года, не независимый тест.",
+              "value": "3×",
+              "baseline": "Лимиты GPT-6.2 Astra = исходный уровень · Plus, Pro и Business"
             }
           }
         },
@@ -39,23 +39,13 @@
           "status": "beta",
           "what": "Прошивка 01.03.00.88 вышла в публичную бету. В списке изменений поддержка Cool Plate SuperTack, уведомление об отключении AMS и улучшения обнаружения посторонних предметов.",
           "why": "Изменения затрагивают надёжность печати, но бета ещё не является стабильным обновлением.",
-          "next": "Следить за стабильным релизом; отдельные функции требуют актуальных версий Bambu Studio и Bambu Handy. Не прерывать текущую печать ради беты.",
+          "next": "Следить за стабильным релизом. Для Cool Plate SuperTack в списке изменений указаны Bambu Studio 2.9.1.70 или новее и Bambu Handy 4.4.0 или новее. Не прерывать текущую печать ради беты.",
           "sources": [
             {
               "name": "Bambu Lab Community (SupportAssistant)",
               "url": "https://forum.bambulab.com/t/p2s-firmware-v01-03-00-88-now-in-public-beta/264847"
             }
-          ],
-          "media": {
-            "image": {
-              "url": "edition-assets/media/p2s-beta.svg",
-              "source": "https://forum.bambulab.com/t/p2s-firmware-v01-03-00-88-now-in-public-beta/264847",
-              "alt": "Публичная бета, не стабильный релиз: поддержка Cool Plate SuperTack, уведомление об отключении AMS и улучшено обнаружение посторонних предметов.",
-              "credit": "Инфографика News Dispatch по списку изменений Bambu Lab",
-              "width": 800,
-              "height": 420
-            }
-          }
+          ]
         },
         {
           "id": "gaia-apod",
@@ -105,13 +95,22 @@
             }
           ],
           "media": {
-            "image": {
-              "url": "edition-assets/media/cbr-draft.svg",
+            "visual": {
+              "kind": "comparison",
+              "title": "Минимальный объём выпуска для допуска к биржевым торгам",
               "source": "https://www.cbr.ru/press/event/?id=33080",
-              "alt": "Проект ЦБ: минимум выпуска ЦФА 1 млрд рублей, УЦП 500 млн рублей; срок исполнения УЦП не более года.",
-              "credit": "Инфографика News Dispatch по проекту Банка России",
-              "width": 800,
-              "height": 420
+              "note": "Проект Банка России от 17 декабря 2026 года, не действующая норма. Для УЦП предложен срок исполнения не более года; замечания до 30 декабря.",
+              "unit": "млн ₽",
+              "items": [
+                {
+                  "label": "ЦФА",
+                  "value": 1000
+                },
+                {
+                  "label": "УЦП",
+                  "value": 500
+                }
+              ]
             }
           }
         },
@@ -131,13 +130,13 @@
             }
           ],
           "media": {
-            "image": {
-              "url": "edition-assets/media/mas-cost.svg",
+            "visual": {
+              "kind": "metric",
+              "title": "Стоимость сопоставимого результата",
               "source": "https://arxiv.org/abs/2612.38051",
-              "alt": "В одном варианте согласования MAS-Babel сопоставимый результат стоил 33–61% от стоимости лучшей проверенной одиночной модели.",
-              "credit": "Инфографика News Dispatch по препринту MAS-Babel",
-              "width": 800,
-              "height": 420
+              "note": "Один вариант согласования в препринте MAS-Babel; диапазон наблюдений, не доверительный интервал и не универсальная гарантия.",
+              "value": "33–61%",
+              "baseline": "Стоимость лучшей проверенной одиночной модели = 100%"
             }
           },
           "kind": "reading"
@@ -158,13 +157,25 @@
             }
           ],
           "media": {
-            "image": {
-              "url": "edition-assets/media/skillspector.svg",
+            "visual": {
+              "kind": "flow",
+              "title": "Что проверяет SkillSpector",
               "source": "https://arxiv.org/abs/2612.38115",
-              "alt": "SkillSpector рассматривает инструкции, метаданные, разрешения, зависимости и код; детерминированные проверки для контроля, оценки ИИ — подсказки для ревью.",
-              "credit": "Схема News Dispatch по препринту SkillSpector; не оценка точности",
-              "width": 800,
-              "height": 420
+              "note": "Схема по препринту; точность сканера на всей экосистеме не подтверждена размеченным корпусом.",
+              "steps": [
+                {
+                  "label": "Вход: агентный навык",
+                  "text": "Инструкции, метаданные, разрешения, зависимости, код."
+                },
+                {
+                  "label": "Проверки",
+                  "text": "Детерминированные — контроль; оценки ИИ — подсказки."
+                },
+                {
+                  "label": "Ревью специалистом",
+                  "text": "Оценки ИИ не заменяют решение о допуске."
+                }
+              ]
             }
           },
           "kind": "reading"
@@ -188,18 +199,18 @@
             }
           ],
           "media": {
-            "image": {
-              "url": "edition-assets/media/surge-interface.png",
-              "source": "https://github.com/surge-synthesizer/surge-synth-team.org/blob/master/src/content/products/surge-xt/images/hero_light.png",
-              "alt": "Интерфейс программного синтезатора Surge XT.",
-              "credit": "Surge Synth Team, GPL-3.0",
-              "width": 1804,
-              "height": 975,
-              "license": "edition-assets/media/surge-gpl-3.txt"
-            },
             "video": {
               "url": "https://surge-synth-team.org/surge-xt/",
-              "label": "Демонстрации Surge XT"
+              "label": "Демонстрации Surge XT",
+              "thumbnail": {
+                "url": "edition-assets/media/surge-interface.webp",
+                "source": "https://github.com/surge-synthesizer/surge-synth-team.org/blob/master/src/content/products/surge-xt/images/hero_light.png",
+                "alt": "Интерфейс программного синтезатора Surge XT.",
+                "credit": "Surge Synth Team, GPL-3.0 · уменьшенная копия WebP",
+                "width": 900,
+                "height": 486,
+                "license": "edition-assets/media/surge-gpl-3.txt"
+              }
             }
           }
         },
