@@ -1376,6 +1376,119 @@
       "boost_keywords": ["researchers", "study", "scientists", "quantum", "astronomers", "biology"],
       "min_relevance_score": 0.35,
       "tags": ["science", "research", "space", "physics", "biology"]
+    },
+    {
+      "id": "cbr-normative-publications",
+      "title": "Банк России — нормативные акты",
+      "url": "https://cbr.ru/rss/navr",
+      "stream": "finance",
+      "source_type": "Официальный источник",
+      "source_class": "official_source",
+      "priority": 0.95,
+      "language": "ru",
+      "translation_required": false,
+      "min_relevance_score": 0.2,
+      "boost_keywords": [
+        "цифров",
+        "платеж",
+        "финтех",
+        "крипто",
+        "идентификац"
+      ],
+      "tags": [
+        "russia",
+        "regulation",
+        "finance"
+      ]
+    },
+    {
+      "id": "home-assistant-blog",
+      "title": "Home Assistant",
+      "url": "https://www.home-assistant.io/atom.xml",
+      "stream": "tech-hardware-software",
+      "source_type": "Официальный блог",
+      "source_class": "official_source",
+      "priority": 0.88,
+      "language": "en",
+      "translation_required": true,
+      "min_relevance_score": 0.2,
+      "boost_keywords": [
+        "release",
+        "security",
+        "matter",
+        "update"
+      ],
+      "tags": [
+        "smart-home",
+        "opensource"
+      ]
+    },
+    {
+      "id": "openwrt-announcements",
+      "title": "OpenWrt Announcements",
+      "url": "https://forum.openwrt.org/c/announcements/14.rss",
+      "stream": "tech-hardware-software",
+      "source_type": "Официальный форум: анонсы",
+      "source_class": "official_source",
+      "priority": 0.88,
+      "language": "en",
+      "translation_required": true,
+      "min_relevance_score": 0.2,
+      "boost_keywords": [
+        "release",
+        "security",
+        "update"
+      ],
+      "tags": [
+        "networking",
+        "opensource"
+      ]
+    },
+    {
+      "id": "prusa-blog",
+      "title": "Prusa Research",
+      "url": "https://blog.prusa3d.com/feed/",
+      "stream": "tech-hardware-software",
+      "source_type": "Официальный блог",
+      "source_class": "official_source",
+      "priority": 0.78,
+      "language": "en",
+      "translation_required": true,
+      "min_relevance_score": 0.2,
+      "boost_keywords": [
+        "slicer",
+        "firmware",
+        "print",
+        "material"
+      ],
+      "tags": [
+        "3d-printing",
+        "software"
+      ]
+    },
+    {
+      "id": "cbr-normative-projects",
+      "title": "Банк России — проекты нормативных актов",
+      "url": "https://cbr.ru/rss/project",
+      "stream": "finance",
+      "source_type": "Официальный источник",
+      "source_class": "official_source",
+      "priority": 0.95,
+      "language": "ru",
+      "translation_required": false,
+      "min_relevance_score": 0.2,
+      "boost_keywords": [
+        "цифров",
+        "платеж",
+        "финтех",
+        "крипто",
+        "идентификац"
+      ],
+      "tags": [
+        "russia",
+        "regulation",
+        "finance"
+      ]
     }
   ]
 }

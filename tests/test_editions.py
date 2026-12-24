@@ -1,0 +1,71 @@
+import copy
+import functools
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from urllib.request import urlopen
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/"tools"))
+from build_editions import validate, build
+
+class EditionTests(unittest.TestCase):
+    def setUp(self):
+        # Contract fixture, independent of next real editorial edition.
+        self.data={"editions":[{"date":"2026-12-24","mode":"pilot","scope":"Выборочный тестовый охват. Не является новостью.","events":[{"id":"fixture","date":"2026-12-23","topic":"Тест","title":"Fixture event","status":"announcement","what":"Тестовый факт.","why":"Тестовая оценка.","sources":[{"name":"Fixture source","url":"https://example.com/article"}]}]}]}
+    def test_pilot_truthful(self):
+        ed=validate(self.data)[0]
+        self.assertEqual(ed["mode"],"pilot")
+        self.assertIn("scope",ed)
+        self.assertTrue(validate(json.loads((ROOT/"data/editions.json").read_text())))
+    def test_bad_records(self):
+        for mutation in (
+            lambda ed: ed["events"][0].update(date="2099-01-01"),
+            lambda ed: ed["events"][0].update(sources=[]),
+            lambda ed: ed["events"][0]["sources"][0].update(url="https://foo.local/private"),
+            lambda ed: ed["events"][0]["sources"][0].update(url="https://192.168.0.1/admin"),
+            lambda ed: ed["events"][0]["sources"][0].update(url="https://127.1/admin"),
+            lambda ed: ed["events"][0]["sources"][0].update(url="https://public.example.com?client_id=abc"),
+            lambda ed: ed["events"][0]["sources"][0].update(url="https://example.com?token=xxx"),
+            lambda ed: ed["events"].append(copy.deepcopy(ed["events"][0])),
+            lambda ed: ed.update(events=[]),
+            lambda ed: ed.update(private_context="DO NOT PUBLISH"),
+        ):
+            d=copy.deepcopy(self.data);mutation(d["editions"][0])
+            with self.assertRaises(ValueError): validate(d)
+    def test_no_news(self):
+        ed={"date":"2026-12-24","mode":"no-news","scope":"Ограниченный обзор источников.","events":[],"weekly_summary":"Вывод недели из опубликованных выпусков."}
+        with tempfile.TemporaryDirectory() as d:
+            build(validate({"editions":[ed]}),Path(d))
+            html=(Path(d)/"index.html").read_text()
+            self.assertIn("не утверждение об отсутствии новостей",html)
+            self.assertNotIn("<article",html)
+            self.assertIn("Итоги недели",html)
+    def test_live_entry_and_archive(self):
+        with tempfile.TemporaryDirectory() as d:
+            out=Path(d)/"news-dispatch";build(validate(self.data),out)
+            handler=functools.partial(SimpleHTTPRequestHandler,directory=d)
+            with ThreadingHTTPServer(("127.0.0.1",0),handler) as server:
+                thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+                try:
+                    base=f"http://127.0.0.1:{server.server_port}/news-dispatch/"
+                    for path, phrase in [("","Пилот"),("today.html","Раздел перенесён"),("editions/2026-12-24.html","Fixture event"),("dispatches.html","перепроверка не проведена")]:
+                        with urlopen(base+path,timeout=3) as response:
+                            self.assertEqual(response.status,200)
+                            self.assertIn(phrase,response.read().decode())
+                    # All historical pages remain physically present, marked and separate.
+                    for page in (out/"dispatches").glob("*.html"):
+                        self.assertIn("редакционная перепроверка не проведена",page.read_text())
+                    self.assertGreater(len(list((out/"dispatches").glob("*.html"))),0)
+                finally: server.shutdown();thread.join()
+    def test_pilot_refuses_publish(self):
+        with tempfile.TemporaryDirectory() as d:
+            data=Path(d)/"fixture.json";data.write_text(json.dumps(self.data))
+            result=subprocess.run([sys.executable,str(ROOT/"tools/build_editions.py"),"--publish","--data",str(data),"--output",d],capture_output=True,text=True)
+            self.assertNotEqual(result.returncode,0)
+            self.assertIn("not approved",result.stderr)
+if __name__=="__main__": unittest.main()

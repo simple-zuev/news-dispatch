@@ -1,0 +1,58 @@
+name: Collect News Dispatch Candidates
+
+on:
+  schedule:
+    - cron: '35 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: collect-editions-main
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.14'
+      - name: Determine UTC cache day
+        id: day
+        run: echo "value=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - name: Restore newest RSS conditional cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/edition-feeds.json
+          key: edition-feeds-v3-${{ runner.os }}-${{ steps.day.outputs.value }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            edition-feeds-v3-${{ runner.os }}-${{ steps.day.outputs.value }}-
+            edition-feeds-v3-${{ runner.os }}-
+      - name: Verify offline collection contract
+        run: python -m unittest discover -s tests -p test_collect_editions.py
+      - name: Collect once and project bounded shortlist
+        timeout-minutes: 4
+        run: |
+          python tools/collect_editions.py --artifact .cache/edition-artifact.json
+      - name: Save updated public feed metadata cache
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/edition-feeds.json
+          key: edition-feeds-v3-${{ runner.os }}-${{ steps.day.outputs.value }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Upload shortlist only
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: edition-shortlist
+          path: .cache/edition-artifact.json
+          if-no-files-found: error
+          retention-days: 2
+          include-hidden-files: true

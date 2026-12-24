@@ -1,259 +1,39 @@
 # News Dispatch
 
-**Архив с 30.10.2026. Публикация новых выпусков прекращена.** Сохранённые страницы и относительные подписи «сегодня» описывают исторический снимок, а не текущие новости. Последнее обновление архивного выпуска: 30.10.2026. Не запускать ежедневную публикацию без отдельного решения владельца.
+**Редакционный перезапуск 24.12.2026.** До него ресурс был архивирован с 30.10.2026. Новая выдача не переносит неперепроверенные исторические сигналы.
 
-**News Dispatch** is a public-safe autonomous analytical radar for multi-domain news dispatches.
+Цель: компактный публичный обзор значимых событий, которые полезно знать. Персональный выбор приоритетов может происходить вне репозитория; приватный контекст никогда не включается в выпуск.
 
-The target operating model is **zero-touch / autopilot**: the system should discover sources, evaluate them, collect public signals, rank and cluster events, build reader-facing analytical radar pages, apply safety gates and publish only policy-compliant output without routine manual source selection or manual issue promotion.
+## Штатный путь
 
-## Recent Improvements (Июнь 2026)
+1. Один дешёвый сбор публичных RSS/Atom: существующий реестр `sources/feeds.json`, условные запросы ETag/Last-Modified, абсолютная дата материала, приоритеты источников, дедупликация, до 25 кандидатов (не более трёх от одного издателя, без обязательных минимумов по темам) и отдельный отчёт покрытия. Повторные версии arXiv не исключаются, но ранжируются ниже нового материала. Нет запросов за полным текстом и нет LLM на этапе сбора.
+2. Один редакционный проход по shortlist: проверка значимых утверждений по прямому первоисточнику, при необходимости дополнительный поиск, группировка события и нескольких ссылок. Не считать непокрытые темы проверенными; не заполнять квоты.
+3. Только готовый публичный результат записывается в `data/editions.json`: дата выпуска, фактический охват, режим, события с датой, темой, статусом, что произошло, почему важно, источниками и, при необходимости, следующим шагом. Режим `pilot` для локального сравнения, `reviewed` для выпуска, `no-news` для проверенного охвата без отобранных событий.
+У понедельничного выпуска может быть поле `weekly_summary`: краткие тенденции по фактически проверенным событиям прошедшей недели. Это часть того же редакционного прохода, без второго cron или отдельного сбора.
 
-- Выделен общий модуль `tools/core.py` с утилитами (slugify, front-matter parser, logging и т.д.)
-- Создан `tools/synthesize_dispatch.py` — инструмент для AI-синтеза аналитических диспатчей из сигналов
-- Подготовлена основа для LLM-интеграции (Grok / другие модели)
-- Код стал чище и модульнее
-
-Следующие этапы: улучшение daily_radar, render_site и workflows.
-
-The project turns public external signals into structured analytical material:
-
-```text
-public signal -> source check -> context -> mechanism -> second-order effects -> criteria -> published dispatch
-```
-
-It is not a raw news feed, personal notebook, private research dump, internal product memo, investment newsletter, or operational work log.
-
-## Current status
-
-The project is a working GitHub Pages/static-site MVP with an automated signal radar, publication guardrails and a growing policy-gated publication workflow.
-
-Implemented:
-
-- canonical stream registry in `data/streams.json`;
-- public-safe editorial, source, privacy, security and publishing rules;
-- Markdown dispatch format with strict front matter;
-- static renderer for published dispatches;
-- reader-facing enhancement layer: archive, stream pages, RSS, sitemap, media/source cards, Open Graph metadata and reader sections;
-- automated Daily Radar signal collection from public RSS/Atom feeds;
-- source-health, filtering and validation reports;
-- reviewed radar and candidate-dispatch validation artifacts;
-- policy-gate checklists and audit artifacts for publication decisions;
-- GitHub Actions workflows for signal collection, validation and Pages deployment;
-- first reusable core utilities and dispatch synthesis scaffolding.
-
-The main unfinished layer is full autonomous policy-gated publishing: source lifecycle automation, automated promotion-by-policy, self-healing source coverage and safe publication without routine manual review.
-
-## Recent improvements
-
-Recent changes moved the repository from a static prototype toward an operating editorial radar:
-
-- Daily Radar now produces signal-layer artifacts, reviewed radar output and candidate-dispatch scaffolding.
-- Public publication is gated by front-matter validation, published-content validation, privacy scanning and reader-output validation.
-- GitHub Pages exposes only dispatches with `status: "published"`.
-- Empty media fields are normalized so the reader does not render blank media cards.
-- Unstable feeds can be paused with `enabled: false` and `disabled_reason` without deleting source metadata.
-- `tools/core.py` centralizes shared helpers for path handling, text normalization, front matter parsing, JSON IO, logging and slug generation.
-- `tools/synthesize_dispatch.py` introduces an AI-ready, dependency-light draft synthesis workflow from signal files.
-
-## Publication boundary
-
-Everything committed to this repository must be safe for public disclosure.
-
-This includes Git history, branches, pull requests, issues, comments, file names, commit messages, generated reports, deleted files and metadata.
-
-Do not commit:
-
-- private prompts or private calibration notes;
-- internal company, product, client, partner, vendor, contractor, roadmap, metric, compliance or security context;
-- personal data, account data, private financial data, medical data or employment-sensitive data;
-- infrastructure details, private URLs, hostnames, IP addresses, tokens, cookies, keys or credentials;
-- screenshots with private UI or metadata.
-
-Personal or organizational context may influence topic selection and weighting, but it must not appear in the published text.
-
-## Editorial model
-
-News Dispatch is an analytical publication system, not a clipping service.
-
-Each significant item should separate:
-
-- fact;
-- release;
-- research;
-- review;
-- benchmark;
-- user/community signal;
-- rumor or unconfirmed signal;
-- forecast;
-- marketing claim;
-- editorial inference.
-
-For high-impact topics, especially finance, crypto-finance, regulation, AML/CFT, sanctions, taxation, cybersecurity and compliance, use primary sources whenever possible and avoid legal, tax, compliance or investment advice.
-
-The operational workflow is documented in `docs/editorial-workflow.md` and `docs/autopilot-architecture.md`. The promotion checklist remains an audit/control artifact, not the normal operating path.
-
-## Canonical streams
-
-Active streams are defined in `data/streams.json`.
-
-Current streams:
-
-- `finance` — финансы РФ и мир;
-- `crypto-finance` — криптофинансы РФ и мир;
-- `ai` — AI, железо, софт и исследования;
-- `tech-hardware-software` — железо и софт;
-- `gear-style-edc` — EDC, кроссовки и одежда;
-- `moscow-city` — Москва, события и места;
-- `dj-audio-creative` — DJ, аудио и creative tech;
-- `science-discovery` — наука и открытия;
-- `general` — only for cross-domain special issues.
-
-Legacy stream names may remain for historical compatibility, but new navigation and publication logic must use `data/streams.json`.
-
-## Workflows
-
-### Daily Radar Signals
-
-Purpose: collect public RSS/Atom signals and update radar state.
-
-It writes signal-layer and validation artifacts only:
-
-- `signals/`;
-- `data/daily-radar-seen.json`;
-- `validation/daily-radar-latest.json`;
-- `validation/daily-radar-filter-summary.json`;
-- `validation/source-health-latest.json`;
-- `validation/reviewed-radar-latest.md`;
-- `validation/candidate-dispatch-latest.md`.
-
-It must not publish analytical conclusions by itself. Draft dispatch files are not a user-facing deliverable.
-
-### Dispatch synthesis
-
-Purpose: convert selected signal files into a structured analytical draft.
-
-Example:
+4. Offline-тесты и генерация Pages в `dist/`. Единственный deploy по изменению выпуска на main либо явно запрошенному ручному запуску. Пилотная последняя дата не проходит `--publish`. Старые расписания не используются. Один отдельный read-only workflow сбора `collect-editions.yml` запускается ежедневно в 05:35 UTC (08:35 МСК) или вручную на main; он не публикует и не изменяет Git.
 
 ```bash
-python tools/synthesize_dispatch.py \
-  --from-radar validation/daily-radar-latest.json \
-  --stream crypto-finance \
-  --max-signals 3 \
-  --status draft
+PYTHONDONTWRITEBYTECODE=1 python tools/collect_editions.py
+PYTHONDONTWRITEBYTECODE=1 python -m unittest discover -s tests -p test_collect_editions.py
+PYTHONDONTWRITEBYTECODE=1 python -m unittest discover -s tests -p test_editions.py
+PYTHONDONTWRITEBYTECODE=1 python tools/build_editions.py
 ```
 
-The synthesis tool produces a safe analytical draft with required reader sections and public-safety front matter. It does not verify primary sources and does not bypass automated policy gates.
+Локальный сборщик пишет только игнорируемые `.cache/edition-feeds.json` и `.cache/edition-shortlist.json`. Кэш/coverage не входят в публичный сайт, их не коммитить. 304 означает успешную проверку неизменности ленты, failed означает непроверенный источник, а не отсутствие новостей. Неполные даты не заменяются датой сбора. Поле date_kind отличает дату обновления от даты публикации; редактор уточняет статус. Дедупликация по каноническому URL и точному оригинальному заголовку за один день; межъязыковые и сложные совпадения решает редактор. Ссылка уже опубликованного события вновь рассматривается, если у неё более поздняя дата источника; обновления того же URL в пределах одного дня пока требуют явной проверки редактором.
 
-### Validate News Dispatch
+Автоматизированный сбор сохраняет обычный GitHub Actions cache только для публичных RSS метаданных и условных HTTP-запросов; ключ содержит UTC-день и ID запуска, восстанавливается по префиксу последнего запуска. GitHub cache публичного репозитория может быть доступен читателям и fork PR, поэтому никаких секретов, персональных источников или приватных оценок там быть не должно. Cache вытесняется по правилам GitHub, поэтому первая проверка после его потери снова загрузит ленты. Публичный artifact `edition-shortlist` (2 дня) содержит не более 25 кандидатов, даты/источники, excerpt до 20 слов, агрегированный охват. Не содержит raw RSS, cache или контекст владельца. Он не является проверенным выпуском.
 
-Purpose: verify repository quality on PRs and pushes to `main`.
-
-It checks Python syntax, front matter, published-content rules, static rendering, reader output and public-safety scanning.
-
-### Deploy News Dispatch Pages
-
-Purpose: build and deploy the public site.
-
-Only dispatches with `status: "published"` are exposed on GitHub Pages. Signals and draft material are not published as finished dispatches.
-
-## Autopilot publication workflow
-
-```text
-public signal
--> signal capture
--> source policy gate
--> ranking and clustering
--> analytical radar builder
--> publication policy gate
--> public-safety validation
--> published radar/dispatch if policy passed
--> published dispatch
--> static site deployment
-```
-
-Minimal rule: automation may publish only artifacts that pass source, evidence, safety and publication policy gates. Items that do not pass are blocked, downgraded or retained as non-public operational artifacts.
-
-## Local development
-
-The project currently uses the Python standard library for runtime tooling.
+Получить результат последнего успешного сбора с main:
 
 ```bash
-python --version
-python -m pip install -r requirements.txt
-python -m py_compile tools/*.py
-python tools/validate_front_matter.py
-python tools/validate_published.py
-python tools/render_site.py
-python tools/enhance_site.py
+run=$(gh run list -R simple-zuev/news-dispatch --workflow collect-editions.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+test -n "$run" && gh run download "$run" -R simple-zuev/news-dispatch --name edition-shortlist --dir "$(mktemp -d)"
+gh cache list -R simple-zuev/news-dispatch --ref refs/heads/main --key edition-feeds-v3-Linux- --sort created_at --order desc --limit 1
 ```
 
-Common local checks:
+Cache восстанавливает только runner; редактор скачивает artifact, а не пытается напрямую прочитать/публиковать cache. Проверка публикации выполняется отдельно, одним редакционным проходом.
 
-```bash
-python tools/run_daily_radar_safe.py
-python tools/privacy_scan.py
-python tools/validate_reader_output.py
-```
+Архив прежних опубликованных материалов остаётся по `dispatches.html` и существующим ссылкам отдельных публикаций. Он исторический, без редакционной перепроверки; недоверенные данные старых лент не переносятся в актуальную выдачу.
 
-Use dry-run modes where available before writing generated artifacts.
-
-## Repository structure
-
-```text
-news-dispatch/
-  README.md
-  CONTRIBUTING.md
-  requirements.txt
-  PUBLICATION_BOUNDARY.md
-  PRIVACY.md
-  EDITORIAL_STANDARD.md
-  SOURCE_POLICY.md
-  STYLE_GUIDE.md
-  PUBLISHING.md
-  SECURITY.md
-
-  docs/
-    editorial-workflow.md
-    radar-quality-audit-2026-06-25.md
-
-  data/
-    streams.json
-    taxonomy.yml
-    daily-radar-seen.json
-
-  sources/
-    feeds.json
-
-  dispatches/
-    <stream>/*.md
-
-  signals/
-    YYYY-MM-DD/<stream>/*.md
-
-  media/
-    registry.json
-    registry.generated.json
-
-  templates/
-    dispatch.md
-    privacy-check.md
-    promotion-checklist.md
-
-  tools/
-    core.py
-    synthesize_dispatch.py
-    *.py
-
-  validation/
-    *.json
-    reviewed-radar-latest.md
-    candidate-dispatch-latest.md
-    promotion-checklists/
-
-  site/
-    generated static site
-```
-
-## Quality target
-
-A good issue is short but not shallow. It distinguishes signal from noise, fact from inference, source report from verified claim, and public evidence from community sentiment. It explains mechanisms, second-order effects, uncertainty, and what should be checked next.
+Прежние `docs/`, инструменты радара и тесты описывают архивную архитектуру и сохраняются для истории/восстановления. Они не являются инструкциями штатной работы нового формата. Сохранены принципы публичной границы, доказательности, отсутствия рекламы и защиты персональных данных. Проверять доступность страницы после публикации и не возобновлять старые расписания.
