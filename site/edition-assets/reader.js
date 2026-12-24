@@ -4,12 +4,25 @@ function savedTheme(){try{const v=localStorage.getItem(key);return values.has(v)
 function applyTheme(v){if(v==="system")delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=v;try{localStorage.setItem(key,v)}catch{}}
 applyTheme(savedTheme());
 document.addEventListener("DOMContentLoaded",()=>{const sel=document.getElementById("theme");if(sel){sel.value=savedTheme();sel.addEventListener("change",()=>applyTheme(sel.value))}
+for(const track of document.querySelectorAll(".video-track")){
+ const actions=track.parentElement.querySelector(".scroll-actions");if(!actions)continue;
+ const left=actions.querySelector('[data-scroll="-1"]'),right=actions.querySelector('[data-scroll="1"]');
+ function update(){const max=track.scrollWidth-track.clientWidth;actions.hidden=max<2;left.disabled=track.scrollLeft<2;right.disabled=track.scrollLeft>=max-2}
+ for(const btn of [left,right])btn.addEventListener("click",()=>{const item=track.querySelector(".video-item:not([hidden])");if(item)track.scrollBy({left:Number(btn.dataset.scroll)*(item.getBoundingClientRect().width+parseFloat(getComputedStyle(track).columnGap)),behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"})});
+ track.addEventListener("scroll",update,{passive:true});new ResizeObserver(update).observe(track);new MutationObserver(update).observe(track,{subtree:true,attributes:true,attributeFilter:["hidden"]});update()
+}
 const controls=document.querySelector("[data-controls]");if(!controls)return;
+const filters=controls.querySelector(".filters");
+if(filters){const wrap=filters.parentElement,left=wrap.querySelector('[data-filter-scroll="-1"]'),right=wrap.querySelector('[data-filter-scroll="1"]');
+ function updateFilters(){const max=filters.scrollWidth-filters.clientWidth;left.hidden=right.hidden=max<2;left.disabled=filters.scrollLeft<2;right.disabled=filters.scrollLeft>=max-2}
+ for(const btn of [left,right])btn.addEventListener("click",()=>filters.scrollBy({left:Number(btn.dataset.filterScroll)*Math.max(100,filters.clientWidth*.75),behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"}));
+ filters.addEventListener("scroll",updateFilters,{passive:true});new ResizeObserver(updateFilters).observe(filters);updateFilters()
+}
 const rows=[...document.querySelectorAll("[data-searchable]")];const buttons=[...controls.querySelectorAll("[data-topic]")];const input=controls.querySelector("input[type=search]");const count=document.querySelector("[data-result-count]");const empty=document.querySelector("[data-empty]");let active="";
 function identity(row,i){return row.dataset.event||"archive-"+i}
 const total=new Set(rows.map(identity)).size;
 function refresh(){const q=(input?.value||"").toLocaleLowerCase("ru").trim();const visible=new Set();
-for(const [i,row] of rows.entries()){const ok=(!active||row.dataset.topic===active)&&(!q||row.textContent.toLocaleLowerCase("ru").includes(q));row.hidden=!ok;if(ok)visible.add(identity(row,i))}
+for(const [i,row] of rows.entries()){const ok=(!active||row.dataset.topic===active)&&(!q||(row.textContent+" "+[...row.querySelectorAll("time[datetime]")].map(t=>t.dateTime).join(" ")).toLocaleLowerCase("ru").includes(q));row.hidden=!ok;if(ok)visible.add(identity(row,i))}
 for(const section of document.querySelectorAll("[data-section]"))section.hidden=!section.querySelector("[data-searchable]:not([hidden])");
 for(const front of document.querySelectorAll("[data-front]"))front.hidden=!front.querySelector("[data-section]:not([hidden])");
 if(count)count.textContent="Показано: "+visible.size+" из "+total;if(empty)empty.hidden=visible.size!==0}
