@@ -181,40 +181,6 @@
           "kind": "reading"
         },
         {
-          "id": "surge-xt-140",
-          "date": "2026-12-21",
-          "topic": "Музыка и аудио",
-          "title": "Вышел стабильный Surge XT 1.4.0",
-          "status": "release",
-          "what": "Команда открытого программного синтезатора опубликовала версию 1.4.0 для macOS, Windows и Linux. Среди изменений официального релиза — улучшения управления клавиатурой, поддержки экранных дикторов и MIDI learn.",
-          "why": "Обновление делает бесплатный инструмент более доступным и удобным для работы с синтезом звука.",
-          "sources": [
-            {
-              "name": "Surge Synth Team / GitHub",
-              "url": "https://github.com/surge-synthesizer/surge/releases/tag/v1.4.0"
-            },
-            {
-              "name": "Официальные загрузки",
-              "url": "https://surge-synth-team.org/surge-xt/downloads/"
-            }
-          ],
-          "media": {
-            "video": {
-              "url": "https://surge-synth-team.org/surge-xt/",
-              "label": "Демонстрации Surge XT",
-              "thumbnail": {
-                "url": "edition-assets/media/surge-interface.webp",
-                "source": "https://github.com/surge-synthesizer/surge-synth-team.org/blob/master/src/content/products/surge-xt/images/hero_light.png",
-                "alt": "Интерфейс программного синтезатора Surge XT.",
-                "credit": "Surge Synth Team, GPL-3.0 · уменьшенная копия WebP",
-                "width": 900,
-                "height": 486,
-                "license": "edition-assets/media/surge-gpl-3.txt"
-              }
-            }
-          }
-        },
-        {
           "id": "riba-rammed-earth-2026",
           "date": "2026-12-23",
           "topic": "Архитектура и дизайн",
@@ -232,13 +198,7 @@
               "name": "RIBA — итоги премии",
               "url": "https://www.riba.org/explore/awards/uk-awards/house-of-the-year-award/2026/"
             }
-          ],
-          "media": {
-            "video": {
-              "url": "https://www.youtube.com/watch?v=ux67VgeURAA",
-              "label": "Официальное видео RIBA о проекте"
-            }
-          }
+          ]
         },
         {
           "id": "cliff-booth-netflix-2026",
