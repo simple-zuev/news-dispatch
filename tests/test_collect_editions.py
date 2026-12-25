@@ -117,4 +117,84 @@ class Tests(unittest.TestCase):
         state,info=c.fetch(feed,{},NOW,timeout=.1)
         self.assertEqual(info["status"],"failed")
         self.assertEqual(info["items"],0)
+class CollectionGuardTests(unittest.TestCase):
+    def setUp(self):
+        self.now=datetime(2026,12,25,6,tzinfo=timezone.utc)
+        self.sha="a"*40
+        self.run={"id":21,"status":"completed","conclusion":"success","head_branch":"main",
+                  "head_sha":self.sha,"event":"schedule",
+                  "created_at":"2026-12-25T05:35:00Z","run_started_at":"2026-12-25T05:35:05Z"}
+        self.artifact={"name":"edition-shortlist","expired":False,"size_in_bytes":4000,
+                       "created_at":"2026-12-25T05:36:00Z","expires_at":"2026-12-27T05:36:00Z"}
+    def decide(self,runs=None,artifact=None,editions=None,live_sha=None,now=None):
+        import guard_edition_collection as g
+        return g.skip_reason(now or self.now,editions or [],self.sha,live_sha or self.sha,22,
+                             runs if runs is not None else [self.run],
+                             lambda run_id: [artifact if artifact is not None else self.artifact])
+    def test_prior_same_day_success_reuses_live_artifact(self):
+        self.assertIn("21",self.decide())
+    def test_no_matching_run_collector_proceeds(self):
+        self.assertIsNone(self.decide(runs=[]))
+    def test_published_edition_or_obsolete_commit_does_not_collect(self):
+        self.assertIn("published",self.decide(editions=[{"date":"2026-12-25","mode":"reviewed"}]))
+        self.assertIn("published",self.decide(editions=[{"date":"2026-12-25","mode":"no-news"}]))
+        self.assertIn("obsolete",self.decide(live_sha="b"*40))
+        self.assertIsNone(self.decide(runs=[],editions=[{"date":"2026-12-25","mode":"pilot"}]))
+    def test_unqualified_runs_do_not_skip(self):
+        for run in (dict(self.run,head_sha="b"*40),dict(self.run,conclusion="failure"),
+                    dict(self.run,head_branch="other"),dict(self.run,event="push"),
+                    dict(self.run,created_at="2026-12-24T05:35:00Z"),
+                    dict(self.run,run_started_at="2026-12-24T05:35:00Z"),
+                    dict(self.run,id=22),dict(self.run,status="queued",conclusion=None)):
+            with self.subTest(run=run):
+                self.assertIsNone(self.decide(runs=[run]))
+    def test_stale_expired_or_missing_artifact_does_not_skip(self):
+        import guard_edition_collection as g
+        for artifact in (dict(self.artifact,expired=True),dict(self.artifact,size_in_bytes=0),
+                         dict(self.artifact,expires_at="2026-12-25T05:40:00Z"),
+                         dict(self.artifact,created_at="2026-12-24T05:36:00Z"),
+                         dict(self.artifact,name="another-artifact")):
+            with self.subTest(artifact=artifact):
+                self.assertIsNone(self.decide(artifact=artifact))
+        self.assertIsNone(g.skip_reason(self.now,[],self.sha,self.sha,22,[self.run],lambda run_id: []))
+    def test_moscow_day_boundary(self):
+        # 21:10 UTC on 24 Dec is already 25 Dec in Moscow.
+        now=datetime(2026,12,24,21,30,tzinfo=timezone.utc)
+        run=dict(self.run,created_at="2026-12-24T21:10:00Z",run_started_at="2026-12-24T21:10:01Z")
+        artifact=dict(self.artifact,created_at="2026-12-24T21:12:00Z")
+        self.assertIn("21",self.decide(runs=[run],artifact=artifact,now=now))
+    def test_unsettled_prior_runner_fails_closed(self):
+        with self.assertRaises(RuntimeError):
+            self.decide(runs=[dict(self.run,status="in_progress",conclusion=None)])
+    def test_cli_writes_skip_and_fails_closed_on_incomplete_api(self):
+        import guard_edition_collection as g
+        import io,json,os
+        from unittest.mock import patch
+        class FrozenDatetime(datetime):
+            @classmethod
+            def now(cls,tz=None):
+                return datetime(2026,12,25,6,tzinfo=timezone.utc)
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);(root/"data").mkdir()
+            (root/"data/editions.json").write_text('{"editions":[]}')
+            output=root/"github_output"
+            env={"GITHUB_REPOSITORY":"example/news-dispatch","GITHUB_SHA":self.sha,
+                 "GITHUB_RUN_ID":"22","GH_TOKEN":"example-test-only","GITHUB_OUTPUT":str(output)}
+            def answer(data):
+                return io.BytesIO(json.dumps(data).encode())
+            with patch.dict(os.environ,env),patch.object(g,"ROOT",root),patch.object(g,"datetime",FrozenDatetime),patch.object(g,"urlopen",side_effect=[
+                answer({"object":{"sha":self.sha}}),
+                answer({"total_count":1,"workflow_runs":[self.run]}),
+                answer({"total_count":1,"artifacts":[self.artifact]}),
+            ]) as api:
+                g.main()
+                self.assertEqual(output.read_text(),"collect=false\n")
+                self.assertIn("actions/runs/21/artifacts",api.call_args.args[0].full_url)
+            output.unlink()
+            with patch.dict(os.environ,env),patch.object(g,"ROOT",root),patch.object(g,"datetime",FrozenDatetime),patch.object(g,"urlopen",side_effect=[
+                answer({"object":{"sha":self.sha}}),
+                answer({"total_count":2,"workflow_runs":[self.run]}),
+            ]):
+                with self.assertRaises(RuntimeError): g.main()
+                self.assertFalse(output.exists())
 if __name__=="__main__": unittest.main()

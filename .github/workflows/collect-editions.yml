@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: collect-editions-main
@@ -26,10 +27,17 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.14'
+      - name: Admit one collection for this editorial day
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python tools/guard_edition_collection.py
       - name: Determine UTC cache day
+        if: steps.guard.outputs.collect == 'true'
         id: day
         run: echo "value=$(date -u +%F)" >> "$GITHUB_OUTPUT"
       - name: Restore newest RSS conditional cache
+        if: steps.guard.outputs.collect == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/edition-feeds.json
@@ -38,19 +46,23 @@ jobs:
             edition-feeds-v3-${{ runner.os }}-${{ steps.day.outputs.value }}-
             edition-feeds-v3-${{ runner.os }}-
       - name: Verify offline collection contract
+        if: steps.guard.outputs.collect == 'true'
         run: |
           python tools/validate_stream_registry.py
           python -m unittest discover -s tests -p test_collect_editions.py
       - name: Collect once and project bounded shortlist
+        if: steps.guard.outputs.collect == 'true'
         timeout-minutes: 4
         run: |
           python tools/collect_editions.py --artifact .cache/edition-artifact.json
       - name: Save updated public feed metadata cache
+        if: steps.guard.outputs.collect == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/edition-feeds.json
           key: edition-feeds-v3-${{ runner.os }}-${{ steps.day.outputs.value }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Upload shortlist only
+        if: steps.guard.outputs.collect == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: edition-shortlist

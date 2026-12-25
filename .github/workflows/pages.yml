@@ -8,6 +8,7 @@ on:
       - site/edition-assets/**
       - tests/test_editions.py
       - tools/collect_editions.py
+      - tools/guard_edition_collection.py
       - tests/test_collect_editions.py
       - sources/feeds.json
       - data/streams.json
