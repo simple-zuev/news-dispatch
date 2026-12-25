@@ -11,7 +11,7 @@
 3. Только готовый публичный результат записывается в `data/editions.json`: дата выпуска, фактический охват, режим, события с датой, темой, статусом, что произошло, почему важно, источниками и, при необходимости, следующим шагом. Режим `pilot` для локального сравнения, `reviewed` для выпуска, `no-news` для проверенного охвата без отобранных событий.
 У понедельничного выпуска может быть поле `weekly_summary`: краткие тенденции по фактически проверенным событиям прошедшей недели. Это часть того же редакционного прохода, без второго cron или отдельного сбора.
 
-4. Offline-тесты и генерация Pages в `dist/`. Единственный deploy по изменению выпуска на main либо явно запрошенному ручному запуску. Пилотная последняя дата не проходит `--publish`. Старые расписания не используются. Один отдельный read-only workflow сбора `collect-editions.yml` запускается ежедневно в 05:35 UTC (08:35 МСК) или вручную на main; он не публикует и не изменяет Git.
+4. Offline-тесты и генерация Pages в `dist/`. Единственный deploy по изменению выпуска на main либо явно запрошенному ручному запуску. Пилотная последняя дата не проходит `--publish`. Старые расписания не используются. Один отдельный read-only workflow сбора `collect-editions.yml` запускается ежедневно в 05:35 UTC (08:35 МСК) или вручную на main; он не публикует и не изменяет Git. Если cron опоздал или не стартовал, внешний редактор может запросить один ручной сбор после проверки отсутствия актуального artifact и незавершённого запуска. Оба события используют общую concurrency-группу. Перед RSS-запросами GitHub-runner проверяет текущий main и дату МСК: при уже опубликованном reviewed/no-news выпуске, устаревшем коммите либо успешном сборе того же коммита с действующим `edition-shortlist` за этот день сбор пропускается. Неопределённость API останавливает запуск, а не разрешает повтор.
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 python tools/collect_editions.py
@@ -24,11 +24,13 @@ PYTHONDONTWRITEBYTECODE=1 python tools/build_editions.py
 
 Автоматизированный сбор сохраняет обычный GitHub Actions cache только для публичных RSS метаданных и условных HTTP-запросов; ключ содержит UTC-день и ID запуска, восстанавливается по префиксу последнего запуска. GitHub cache публичного репозитория может быть доступен читателям и fork PR, поэтому никаких секретов, персональных источников или приватных оценок там быть не должно. Cache вытесняется по правилам GitHub, поэтому первая проверка после его потери снова загрузит ленты. Публичный artifact `edition-shortlist` (2 дня) содержит не более 25 кандидатов, даты/источники, excerpt до 20 слов, агрегированный охват. Не содержит raw RSS, cache или контекст владельца. Он не является проверенным выпуском.
 
-Получить результат последнего успешного сбора с main:
+Выбрать результат успешного сбора с main: искать среди запусков schedule и workflow_dispatch за текущий день МСК, с совместимым SHA и существующим, не истёкшим `edition-shortlist`. Успешный пропущенный запуск не создаёт artifact; брать просто последний успешный запуск нельзя. Проверить `checked_at` и охват скачанного artifact до редакционного прохода.
 
 ```bash
-run=$(gh run list -R simple-zuev/news-dispatch --workflow collect-editions.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
-test -n "$run" && gh run download "$run" -R simple-zuev/news-dispatch --name edition-shortlist --dir "$(mktemp -d)"
+gh run list -R simple-zuev/news-dispatch --workflow collect-editions.yml --branch main --status success --limit 20 --json databaseId,headSha,createdAt,startedAt,event
+# Указать подтверждённый ID запуска с действующим artifact:
+gh api "repos/simple-zuev/news-dispatch/actions/runs/${run}/artifacts"
+gh run download "$run" -R simple-zuev/news-dispatch --name edition-shortlist --dir "$(mktemp -d)"
 gh cache list -R simple-zuev/news-dispatch --ref refs/heads/main --key edition-feeds-v3-Linux- --sort created_at --order desc --limit 1
 ```
 
