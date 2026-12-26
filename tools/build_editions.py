@@ -338,6 +338,7 @@ SOURCE_STREAM_TOPICS = {
     "dj-audio-creative":"Музыка и DJ","science-discovery":"Наука",
     "gaming":"Игры","culture":"Культура","travel-outdoors":"Путешествия",
     "health-science":"Здоровье","general":"Другое",
+    "3d-printing":"3D-печать","home-lab":"Домашние системы",
 }
 def feed_topic(event):
     topic=event["topic"]

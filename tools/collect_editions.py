@@ -24,6 +24,7 @@ ROOT=Path(__file__).resolve().parents[1]
 MAX_BYTES=2*1024*1024
 SOURCE_LINK_LIMIT=150
 OFFER_REVIEW_LIMIT=20
+SOURCE_LINK_TOPICS={"bambu-lab-blog":"3d-printing","prusa-blog":"3d-printing","home-assistant-blog":"home-lab","openwrt-announcements":"home-lab","tailscale-changelog":"home-lab"}
 # A bounded initial route, not a generic bypass of advertising exclusions.
 OFFER_PUBLISHERS={"3dnews":"3dnews.ru","ixbt-news":"ixbt.com","dtf-games":"dtf.ru"}
 OFFER_SIGNAL=re.compile(r"\b(?:скидк\w*|распродаж\w*|подешевел\w*|снижени\w* цен\w*|discount\w*|price drop|sale)\b",re.I)
@@ -218,7 +219,7 @@ def artifact_projection(data):
         except (ValueError,TypeError): return None
         stream=row.get("stream")
         if stream not in radar.STREAMS and stream!="deals": return None
-        return {"title":row["title"][:240],"url":link,"source_name":row["source_name"][:160],"source_date":row["published"][:10],"stream":stream}
+        return {"title":row["title"][:240],"url":link,"source_name":row["source_name"][:120],"source_date":row["published"][:10],"stream":SOURCE_LINK_TOPICS.get(row.get("feed_id"),stream)}
     links=[]; seen_urls=set()
     for row in data.get("source_groups",[]):
         item=public_link(row)

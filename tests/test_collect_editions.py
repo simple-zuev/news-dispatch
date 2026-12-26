@@ -108,6 +108,10 @@ class Tests(unittest.TestCase):
         self.assertEqual(artifact["coverage"]["sources"][1]["filtered"],None)
         self.assertEqual(artifact["coverage"]["streams"][item["stream"]]["filtered"],4)
         self.assertEqual(artifact["coverage"]["streams"][item["stream"]]["failed"],1)
+        specific=dict(item,feed_id="bambu-lab-blog",source_name="B"*160)
+        a=c.artifact_projection({"checked_at":NOW.isoformat(),"lookback_hours":36,"coverage":coverage,"candidates":[],"source_groups":[specific]})
+        self.assertEqual(a["source_links"][0]["stream"],"3d-printing")
+        self.assertEqual(len(a["source_links"][0]["source_name"]),120)
     def test_offer_review_route_is_separate_and_narrow(self):
         feeds,_=c.radar.load_config(ROOT/"sources/feeds.json")
         feed=next(f for f in feeds if f.id=="3dnews")
