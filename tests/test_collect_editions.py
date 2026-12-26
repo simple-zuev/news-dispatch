@@ -184,6 +184,31 @@ class Tests(unittest.TestCase):
         many=[dict(generic,title=f"AI item {i}",stream="ai",publisher_id=f"ai-{i}",url=f"https://example.net/{i}",score=20) for i in range(30)]
         candidates,_,_=c.shortlist(many+rows,NOW,36,3)
         self.assertEqual({group["event"]["stream"] for group in candidates},{"ai","3d-printing","home-lab"})
+    def test_broad_technology_ai_model_release_can_reach_editor(self):
+        feeds,_=c.radar.load_config(ROOT/"sources/feeds.json")
+        for fid,positive in (("4pda-news","DeepSeek выпустила новую языковую модель"),("ixbt-news","OpenAI выпустила новый GPT")):
+            feed=next(f for f in feeds if f.id==fid)
+            self.assertLess(c.radar.relevance_score(feed,positive,"Новая модель"),feed.min_relevance_score)
+            items=[
+                (positive,"Новая модель"),
+                ("DeepSeek обсудили на конференции","Новая информация"),
+                ("Реклама: "+positive,"Партнёрский материал"),
+                ("OpenAI представила новый тариф на GPT","Коммерческая новость"),
+            ]
+            payload=("<rss><channel>"+"".join(
+                f"<item><title>{title}</title><link>https://example.com/{i}</link><pubDate>Wed, 23 Dec 2026 22:30:00 GMT</pubDate><description>{desc}</description></item>"
+                for i,(title,desc) in enumerate(items))+"</channel></rss>").encode()
+            public=[]
+            candidates,_,stats=c.parse_with_stats(feed,payload,NOW,public)
+            self.assertEqual([(r["title"],r["stream"]) for r in candidates],[(positive,"ai")])
+            self.assertEqual(stats["filtered"],3)
+            self.assertEqual(public[0]["stream"],"ai")
+            excluded=replace(feed,exclude_keywords=("модель","gpt"))
+            self.assertFalse(c.ai_release_signal(excluded,positive,"Новая модель"))
+            self.assertFalse(c.ai_release_signal(feed,"OpenAI и DeepSeek", "OpenAI выпустила модель"))
+            self.assertFalse(c.ai_release_signal(feed,"Google announced a new Pixel model","Specs"))
+            self.assertFalse(c.ai_release_signal(feed,"Google released Gemini app","App features"))
+            self.assertTrue(c.ai_release_signal(feed,"Anthropic released Claude Opus 5.6","New model"))
     def test_source_links_cutoff_prefers_actual_timestamp_not_url(self):
         base=c.parse(self.feed,RSS,NOW)[0][0]
         rows=[dict(base,url=f"https://example.com/z{i:03}",published="2026-12-24T05:00:00+00:00") for i in range(150)]

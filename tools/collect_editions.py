@@ -48,6 +48,22 @@ def canonical(url):
         return urlunsplit((p.scheme.lower(),p.netloc.lower(),p.path or "/",urlencode(q),""))
     except ValueError:
         return ""
+# Broad technology publishers cover AI releases that do not contain their
+# handset/component-centric inclusion terms. A provider name alone is not
+# sufficient: require a specific release action close to model terminology.
+AI_PROVIDER=re.compile(r"\b(?:openai|deepseek|anthropic|gemini|claude|qwen|moonshot|kimi|minimax|mistral|xai|grok|llama|zhipu|glm)\b",re.I)
+AI_RELEASE_ACTION=r"(?:выпустил\w*|представил\w*|анонсировал\w*|запустил\w*|релиз\w*|released?|launch(?:ed|es)?|announc(?:ed|es)|introduc(?:ed|es))"
+AI_MODEL_TERM=r"(?:модел\w*|llms?|large language models?|(?:ai|language|reasoning) models?|gpt|(?:gemini|claude|qwen|kimi|glm|grok|llama)[ -]*(?:v?\\d+|opus|sonnet|haiku))"
+AI_MODEL_RELEASE=re.compile(r"\b(?:"+AI_RELEASE_ACTION+r"\b.{0,60}\b"+AI_MODEL_TERM+r"|"+AI_MODEL_TERM+r"\b.{0,60}\b"+AI_RELEASE_ACTION+r")\b",re.I)
+AI_COMMERCIAL_ONLY=re.compile(r"\b(?:тариф\w*|подписк\w*|pricing|subscription\w*)\b",re.I)
+def ai_release_signal(feed,title,summary):
+    if feed.stream!="tech-hardware-software" or feed.id in SPECIALIZED_FEED_STREAMS:
+        return False
+    if OFFER_AD.search(title+" "+summary) or AI_COMMERCIAL_ONLY.search(title):
+        return False
+    if radar.count_phrases(radar.normalized_haystack(title,summary),feed.exclude_keywords):
+        return False
+    return bool(AI_PROVIDER.search(title) and AI_MODEL_RELEASE.search(title))
 def feed_stream(feed):
     # The same routing applies to editor selection, source links and diagnostics.
     return SPECIALIZED_FEED_STREAMS.get(feed.id,feed.stream)
@@ -77,7 +93,8 @@ def parse_with_stats(feed,body,now,public_rows=None):
         if offer_review_signal(feed,title,summary,url):
             offers.append({"title":title,"url":url,"published":dt.isoformat(),"date_kind":kind,"feed_id":feed.id,"source_name":feed.title,"stream":"deals"})
         rel=radar.relevance_score(feed,title,summary)
-        stream=SPECIALIZED_FEED_STREAMS.get(feed.id) or radar.classify(feed,title,summary)
+        ai_release=ai_release_signal(feed,title,summary)
+        stream=SPECIALIZED_FEED_STREAMS.get(feed.id) or ("ai" if ai_release else radar.classify(feed,title,summary))
         row={"title":title,"url":url,"published":dt.isoformat(),"date_kind":kind,"excerpt":summary,"feed_id":feed.id,"publisher_id":feed.publisher_id,"source_name":feed.title,"source_class":feed.source_class,"stream":stream}
         # The discovery lane keeps source editorial links even if they fail our
         # personalization threshold. Explicit source exclusions and ad rules
@@ -89,7 +106,7 @@ def parse_with_stats(feed,body,now,public_rows=None):
             stats["public_noncanonical"]+=1
         elif public_rows is not None:
             public_rows.append({key:row[key] for key in ("title","url","published","feed_id","source_name","stream")})
-        if rel<feed.min_relevance_score:
+        if rel<feed.min_relevance_score and not ai_release:
             stats["filtered"]+=1
             continue
         rows.append(dict(row,score=radar.item_score(feed,title,summary,dt,now)))
@@ -100,7 +117,7 @@ def parse(feed,body,now):
     return rows,stats["undated"]
 def fetch(feed,prior,now,timeout=8):
     headers={"User-Agent":radar.USER_AGENT}
-    fingerprint=hashlib.sha256(("v4-independent-public-links:"+repr(feed)).encode()).hexdigest()
+    fingerprint=hashlib.sha256(("v5-independent-public-links-model-release:"+repr(feed)).encode()).hexdigest()
     if prior.get("url")==feed.url and prior.get("fingerprint")==fingerprint and isinstance(prior.get("items"),list) and isinstance(prior.get("public_items"),list):
         if prior.get("etag"): headers["If-None-Match"]=prior["etag"]
         if prior.get("last_modified"): headers["If-Modified-Since"]=prior["last_modified"]
