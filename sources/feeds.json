@@ -1523,6 +1523,23 @@
       "tags": ["technology", "hardware", "software", "russia"]
     },
     {
+      "id": "ixbt-articles",
+      "publisher_id": "ixbt-news",
+      "title": "iXBT.com",
+      "url": "https://www.ixbt.com/export/articles/rss.xml",
+      "stream": "tech-hardware-software",
+      "source_type": "Технологическое медиа",
+      "source_class": "specialized_media",
+      "priority": 0.76,
+      "language": "ru",
+      "translation_required": false,
+      "include_keywords": ["процессор", "видеокарта", "чип", "ноутбук", "монитор", "ssd", "windows", "linux", "android", "apple", "google", "intel", "amd", "nvidia", "обновление", "прошивка", "драйвер", "безопасность", "смартфон", "планшет", "мини-пк", "наушники", "роутер", "принтер", "процессора", "видеокарты", "ноутбука", "монитора", "смартфона", "планшета", "роутера", "принтера", "наушников"],
+      "exclude_keywords": ["реклама", "партнёрский материал", "партнерский материал", "промокод", "скидки", "распродажа", "розыгрыш", "купить со скидкой"],
+      "boost_keywords": ["производительность", "тестирование", "обновление", "драйвер", "безопасность"],
+      "min_relevance_score": 0.45,
+      "tags": ["technology", "hardware", "software", "reviews", "russia"]
+    },
+    {
       "id": "dtf-games",
       "title": "DTF",
       "url": "https://dtf.ru/rss",

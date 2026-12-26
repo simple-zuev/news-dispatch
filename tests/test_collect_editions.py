@@ -157,6 +157,53 @@ class Tests(unittest.TestCase):
         self.assertEqual(c.radar.classify(watch,"AI agents and a chronograph","Watchmaking research"),"watches")
         self.assertGreaterEqual(c.radar.relevance_score(watch,"Mechanical watch release","Automatic watch movement and chronograph"),watch.min_relevance_score)
         self.assertLess(c.radar.relevance_score(watch,"Backpack material design","Gear collaboration and new collection"),watch.min_relevance_score)
+    def test_ixbt_articles_shared_publisher_and_ad_exclusion(self):
+        feeds,_=c.radar.load_config(ROOT/"sources/feeds.json")
+        news=next(f for f in feeds if f.id=="ixbt-news")
+        article=next(f for f in feeds if f.id=="ixbt-articles")
+        self.assertEqual(news.publisher_id,article.publisher_id)
+        self.assertEqual(news.url,"https://www.ixbt.com/export/news/rss.xml")
+        self.assertEqual(article.url,"https://www.ixbt.com/export/articles/rss.xml")
+        self.assertNotEqual(news.url,article.url)
+        xml=("<rss><channel>"+"".join(
+            f"<item><title>{title}</title><link>https://www.ixbt.com/review/{i}</link><pubDate>Wed, 23 Dec 2026 22:30:00 GMT</pubDate><description>Практическое тестирование</description></item>"
+            for i,title in enumerate(("Обзор SSD","Обзор роутера","Обзор смартфона","Обзор ноутбука","Реклама: обзор ноутбука")))+"</channel></rss>").encode()
+        rows,_,stats=c.parse_with_stats(article,xml,NOW)
+        self.assertEqual((len(rows),stats["filtered"]),(4,1))
+        news_item=dict(rows[0],feed_id=news.id,url="https://www.ixbt.com/news/a",title="New SSD release")
+        selected,_,groups=c.shortlist(rows+[news_item],NOW,36,25)
+        self.assertEqual((groups,len(selected)),(5,3))
+    def test_observed_health_across_normal_collections(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            directory=Path(directory); cache=directory/"cache.json"; output=directory/"out.json"
+            feed=self.feed; prior={}
+            # Use normal collect and its persisted cache; never call an extra health endpoint.
+            with patch.object(c.radar,"load_config",return_value=([feed],{})):
+                for offset,status,expected_last,expected_count in (
+                    (0,"failed",None,1), (1,"200",(NOW+timedelta(days=1)).isoformat(),0),
+                    (2,"304",(NOW+timedelta(days=2)).isoformat(),0),
+                    (3,"failed",(NOW+timedelta(days=2)).isoformat(),1),
+                    (4,"failed",(NOW+timedelta(days=2)).isoformat(),2),
+                    (5,"200",(NOW+timedelta(days=5)).isoformat(),0)):
+                    ts=NOW+timedelta(days=offset)
+                    def fake_fetch(_feed,prior,_now,_timeout):
+                        return prior,{"feed":feed.id,"status":status,"items":0,"bytes":0}
+                    with patch.object(c,"fetch",side_effect=fake_fetch) as check:
+                        c.collect(directory/"unused.json",cache,output,ts)
+                        check.assert_called_once()
+                    data=c.read_json(output,{})
+                    artifact=c.artifact_projection(data)
+                    source=artifact["coverage"]["sources"][0]
+                    self.assertEqual(source["last_success_at"],expected_last)
+                    self.assertEqual(source["observed_consecutive_failures"],expected_count)
+                    self.assertEqual(artifact["checked_at"],ts.isoformat())
+                    if status=="failed":self.assertIsNone(source["fresh"])
+            # A replaced URL must not inherit the previous endpoint's health evidence.
+            prior=c.read_json(cache,{})[feed.id]
+            changed=replace(feed,url="https://example.net/replaced")
+            _,info=c.observed_health(changed,prior,{}, {"status":"failed"}, NOW+timedelta(days=6))
+            self.assertEqual((info["last_success_at"],info["observed_consecutive_failures"]),(None,1))
     def test_failed_feed_no_new_rows(self):
         with ThreadingHTTPServer(("127.0.0.1",0),Handler) as server:
             port=server.server_port

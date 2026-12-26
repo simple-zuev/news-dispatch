@@ -1,4 +1,7 @@
 {
+  "historical": true,
+  "last_recorded_git_update": "2026-07-22T12:07:17+03:00",
+  "status_note": "Archived radar snapshot, not current source health. Use checked_at and coverage in the existing edition-shortlist artifact.",
   "total": 70,
   "feeds": [
     {
