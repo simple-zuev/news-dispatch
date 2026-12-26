@@ -8,7 +8,7 @@ import json
 import re
 import shutil
 import xml.etree.ElementTree as ET
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 from render_site import DISPATCH_DIR, load_dispatch, markdown_to_html
@@ -184,7 +184,7 @@ def page(title,body,prefix="",current=""):
 <header class="masthead"><div class="shell masthead-inner">
 <a class="brand" href="{prefix}index.html"><span class="brand-mark" aria-hidden="true">ND</span>News Dispatch</a>
 <nav class="navigation" aria-label="Навигация">
-<a href="{prefix}index.html"{home}>{icon("news")}Выпуск</a><a href="{prefix}dispatches.html"{archive}>{icon("archive")}Архив</a>
+<a href="{prefix}index.html"{home}>{icon("news")}Лента</a><a href="{prefix}dispatches.html"{archive}>{icon("archive")}Архив</a>
 <label class="theme">{icon("theme")}<span class="theme-label">Тема</span><select id="theme" aria-label="Цветовая тема"><option value="system">Система</option><option value="light">Светлая</option><option value="dark">Тёмная</option></select></label>
 </nav></div></header>
 <main id="content" class="shell">{body}</main>
@@ -297,6 +297,88 @@ def edition(ed,prefix=""):
     if reading:
         read=f'<section class="magazine-section" id="reading" data-section><div class="section-heading"><h2>{icon("read")}Почитать и узнать</h2><span>Исследования · идеи · опыт</span></div><div class="reading-grid">{"".join(reading_item(ev,prefix) for ev in reading)}</div></section>'
     return head+weekly+controls(topics)+front+watch+read+'<p class="empty" data-empty hidden>По этому запросу событий не найдено.</p>'
+# Stable editorial navigation, independent of the current issue or source volume.
+FEED_TOPICS = (
+    "ИИ", "Техника и ПК", "3D-печать", "Домашние системы", "Финансы",
+    "Цифровые активы", "Часы", "EDC и стиль", "Дизайн и быт", "Москва",
+    "Музыка и DJ", "Наука", "Игры", "Культура", "Путешествия",
+    "Здоровье", "Скидки и предложения", "Другое",
+)
+def feed_topic(event):
+    topic=event["topic"]
+    t=topic.casefold()
+    # Existing combined label appeared on both watches and pocket equipment.
+    if t=="часы и edc":
+        title=event["title"].casefold()
+        return "Часы" if any(word in title for word in ("час","циферблат","watch")) else "EDC и стиль"
+    if any(w in t for w in ("скидк","предложен","распродаж")): return "Скидки и предложения"
+    if "3d" in t or "печать" in t or "fdm" in t: return "3D-печать"
+    if "домашн" in t or "home lab" in t or "сеть" in t or "сети" in t: return "Домашние системы"
+    if t=="ии" or t.startswith("ии ") or "искусственн" in t: return "ИИ"
+    if any(w in t for w in ("крипт","цифровые активы","блокчейн")): return "Цифровые активы"
+    if any(w in t for w in ("финанс","экономик","регулирован","бизнес")): return "Финансы"
+    if "часы" in t or "часов" in t or "watch" in t: return "Часы"
+    if any(w in t for w in ("edc","одежд","стиль","аксессуар")): return "EDC и стиль"
+    if any(w in t for w in ("москва","город")): return "Москва"
+    if any(w in t for w in ("музык","аудио","dj")): return "Музыка и DJ"
+    if any(w in t for w in ("игры","игров","гейм")): return "Игры"
+    if any(w in t for w in ("дизайн","архитектур","быт","интерьер","ремонт")): return "Дизайн и быт"
+    if any(w in t for w in ("здоров","медицин")): return "Здоровье"
+    if any(w in t for w in ("наук","космос","физик")): return "Наука"
+    if any(w in t for w in ("путешеств","туризм","outdoor")): return "Путешествия"
+    if any(w in t for w in ("культур","кино","истори","развлеч")): return "Культура"
+    if any(w in t for w in ("пк","техник","технолог","желез","систем","софт","программ","платформ","гаджет","linux","windows","macos")): return "Техника и ПК"
+    return "Другое"
+def rolling_issues(eds):
+    reviewed=[ed for ed in eds if ed["mode"] in ("reviewed","no-news")]
+    if not reviewed: return []
+    anchor=date.fromisoformat(reviewed[0]["date"])
+    cutoff=anchor-timedelta(days=89)
+    return [ed for ed in reviewed if cutoff<=date.fromisoformat(ed["date"])<=anchor]
+def rolling_controls(events):
+    counts={topic:sum(feed_topic(ev)==topic for ev in events) for topic in FEED_TOPICS}
+    def chip(topic,label,count,active=False):
+        unavailable=' disabled' if not count and topic else ''
+        return f'<button type="button" aria-pressed="{str(active).lower()}" data-topic="{e(topic)}"{unavailable}>{e(label)} <span class="chip-count">{count}</span></button>'
+    chips=chip("","Все темы",len(events),True)+"".join(chip(t,t,counts[t]) for t in FEED_TOPICS)
+    kinds=(("","Все форматы"),("news","Новости"),("reading","Почитать"),("video","Видео"))
+    kind_buttons="".join(f'<button type="button" data-kind="{k}" aria-pressed="{str(not k).lower()}">{label}</button>' for k,label in kinds)
+    return f'<div class="feed-controls" data-controls hidden><div class="feed-tools"><div class="kind-filters" role="group" aria-label="Формат">{kind_buttons}</div><label class="search">{icon("search")}<span class="search-label">Поиск</span><input type="search" placeholder="Поиск по ленте…" aria-label="Поиск по ленте" autocomplete="off"></label></div><details class="feed-topic-panel"><summary>Темы · {len(FEED_TOPICS)} <span class="topic-current" data-topic-current>Все темы</span></summary><div class="feed-topics" role="group" aria-label="Темы ленты">{chips}</div></details><div class="filter-status"><p class="result-count" data-result-count aria-live="polite"></p><button class="reset-filter" type="button" data-reset hidden>Сбросить фильтры</button></div></div>'
+def rolling_card(ev,issue_date):
+    k=ev.get("kind","news")
+    uid=f'{issue_date}-{ev["id"]}'
+    has_video=" data-has-video" if "video" in ev.get("media",{}) else ""
+    attr=f'id="{e(uid)}" data-searchable data-event="{e(uid)}" data-topic="{e(feed_topic(ev))}" data-kind="{k}"{has_video}'
+    fmt={"news":"Новость","reading":"Почитать","video":"Видео"}[k]
+    media=ev.get("media",{})
+    preview=event_visual(ev,"")
+    video=media.get("video")
+    if video:
+        cover=video.get("thumbnail")
+        if cover:
+            preview+=f'<a class="feed-video-cover" href="{e(video["url"])}" aria-label="{e(video["label"])}">{figure(cover,"")}</a>'
+        duration=duration_label(video.get("duration_seconds"))
+        preview+=f'<a class="feed-video-link" href="{e(video["url"])}">{icon("play")}{e(video["label"])}{(" · "+e(duration)) if duration else ""}</a>'
+    return f'<article class="feed-card" {attr}><p class="feed-format">{fmt}</p>{meta(ev)}<h3>{e(ev["title"])}</h3>{preview}<p class="feed-deck">{e(ev["what"])}</p>{details(ev)}{sources(ev)}</article>'
+def rolling_feed(eds):
+    issues=rolling_issues(eds)
+    # Pilot-only builds remain truthful locally and are refused by --publish.
+    if not issues: return edition(eds[0])
+    all_events=[ev for ed in issues for ev in ed["events"]]
+    latest=issues[0]["date"]; oldest=issues[-1]["date"]
+    scope=f'С {date_label(oldest)} · окно до 90 дней наполняется по мере публикаций.'
+    out=[f'<section class="feed-heading"><h1>Лента новостей</h1><p class="eyebrow">Последний выпуск: {time_tag(latest)}</p><p class="feed-scope">{e(scope)} <a href="dispatches.html">Исторический архив отдельно</a>.</p><details class="coverage"><summary>Как формируется лента</summary><p>Из публичных источников отбираются значимые события с проверкой дат и первоисточников; лента не является полным зеркалом RSS. Числа рядом с темами показывают опубликованные материалы за доступный период.</p></details></section>',rolling_controls(all_events)]
+    for ed in issues:
+        dt=ed["date"]
+        weekly=f'<section class="weekly"><h2>Итоги недели</h2><p>{e(ed["weekly_summary"])}</p></section>' if "weekly_summary" in ed else ""
+        if ed["events"]:
+            body='<div class="feed-grid">'+''.join(rolling_card(ev,dt) for ev in ed["events"])+'</div>'
+        else:
+            body='<p class="feed-scope">При проверенном охвате значимых событий не отобрано; это не утверждение об отсутствии новостей вообще.</p>'
+        flag=" data-feed-empty" if not ed["events"] else ""
+        out.append(f'<section class="feed-day" data-feed-day{flag}><div class="feed-day-head"><h2>{time_tag(dt)}</h2><a href="editions/{e(dt)}.html">Весь выпуск · {len(ed["events"])}</a></div><details class="coverage"><summary>Охват выпуска</summary><p>{e(ed["scope"])}</p></details>{weekly}{body}</section>')
+    out.append('<p class="empty" data-empty hidden>По этому запросу событий не найдено.</p>')
+    return "".join(out)
 def copy_assets(eds,out):
     dst=out/"edition-assets";dst.mkdir(exist_ok=True)
     for name in ("reader.css","reader.js"):
@@ -319,7 +401,7 @@ def build(eds,out):
     (out/"editions").mkdir(exist_ok=True)
     (out/".nojekyll").touch()
     copy_assets(eds,out)
-    (out/"index.html").write_text(page("Последний выпуск",edition(eds[0]),current="home"),encoding="utf-8")
+    (out/"index.html").write_text(page("Лента",rolling_feed(eds),current="home"),encoding="utf-8")
     newlinks=[]
     for ed in eds:
         path=f'editions/{ed["date"]}.html'
