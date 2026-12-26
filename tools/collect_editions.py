@@ -101,7 +101,7 @@ def parse(feed,body,now):
 def fetch(feed,prior,now,timeout=8):
     headers={"User-Agent":radar.USER_AGENT}
     fingerprint=hashlib.sha256(("v4-independent-public-links:"+repr(feed)).encode()).hexdigest()
-    if prior.get("url")==feed.url and prior.get("fingerprint")==fingerprint:
+    if prior.get("url")==feed.url and prior.get("fingerprint")==fingerprint and isinstance(prior.get("items"),list) and isinstance(prior.get("public_items"),list):
         if prior.get("etag"): headers["If-None-Match"]=prior["etag"]
         if prior.get("last_modified"): headers["If-Modified-Since"]=prior["last_modified"]
     else: prior={}
@@ -122,6 +122,7 @@ def fetch(feed,prior,now,timeout=8):
                 if error.code==304 and prior.get("url")==feed.url and prior.get("fingerprint")==fingerprint and "items" in prior and "public_items" in prior:
                     error.close()
                     return prior,{"feed":feed.id,"status":"304","items":len(prior["items"]),"public_items":len(prior.get("public_items",[])),"offer_signals":len(prior.get("offers",[])),**{k:prior.get(k,0) for k in ("undated","filtered","invalid","future","public_excluded","public_noncanonical")},"bytes":0}
+                error.close()
                 raise
             except urllib.error.URLError as error:
                 if isinstance(error.reason,ssl.SSLCertVerificationError) and i+1<len(contexts): continue

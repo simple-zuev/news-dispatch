@@ -13,7 +13,7 @@ NOW=datetime(2026,12,24,8,tzinfo=timezone.utc)
 RSS=b"""<rss><channel><item><title>Bank news</title><link>https://example.com/a?utm_source=feed&amp;id=1</link><pubDate>Wed, 23 Dec 2026 22:30:00 GMT</pubDate><description>Bank announcement</description></item><item><title>Old news</title><link>https://example.com/old</link><pubDate>Fri, 20 Nov 2026 12:00:00 GMT</pubDate></item><item><title>No date</title><link>https://example.com/undated</link></item><item><title>Future</title><link>https://example.com/future</link><pubDate>Fri, 25 Dec 2026 12:00:00 GMT</pubDate></item></channel></rss>"""
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.headers.get("If-None-Match")=='"stable"':
+        if self.path=="/unsolicited" or self.headers.get("If-None-Match")=='"stable"':
             self.send_response(304);self.end_headers();return
         self.send_response(200);self.send_header("ETag",'"stable"');self.send_header("Last-Modified","Wed, 23 Dec 2026 22:30:00 GMT");self.end_headers();self.wfile.write(RSS)
 class Tests(unittest.TestCase):
@@ -49,8 +49,11 @@ class Tests(unittest.TestCase):
                 self.assertIn("public_items",state)
                 corrupted=dict(state)
                 corrupted.pop("public_items")
-                _,second=c.fetch(feed,corrupted,NOW)
-                self.assertEqual(second["status"],"failed")
+                repaired,second=c.fetch(feed,corrupted,NOW)
+                self.assertEqual(second["status"],"200")
+                self.assertEqual(repaired["public_items"],state["public_items"])
+                _,unsolicited=c.fetch(replace(feed,url=feed.url.replace("/feed","/unsolicited")),corrupted,NOW)
+                self.assertEqual(unsolicited["status"],"failed")
                 # An obsolete schema must not use validators or infer an empty lane.
                 obsolete=dict(corrupted,fingerprint="obsolete")
                 new,third=c.fetch(feed,obsolete,NOW)
