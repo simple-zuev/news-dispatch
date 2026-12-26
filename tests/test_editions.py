@@ -3,6 +3,7 @@ import functools
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -167,6 +168,13 @@ class EditionTests(unittest.TestCase):
                         self.assertIn("редакционная перепроверка не проведена",page.read_text())
                     self.assertGreater(len(list((out/"dispatches").glob("*.html"))),0)
                 finally: server.shutdown();thread.join()
+    def test_historical_archive_sorted_by_date_and_name(self):
+        with tempfile.TemporaryDirectory() as d:
+            out=Path(d); build(validate(self.data),out)
+            archive=(out/"dispatches.html").read_text()
+            items=re.findall(r'<li class="archive-item" data-searchable><time datetime="([^"]+)">[^<]+</time><a href="dispatches/([^"]+)">',archive)
+            self.assertGreater(len(items),1)
+            self.assertEqual(items,sorted(items,reverse=True))
     def test_rolling_feed_90_days_and_stable_topics(self):
         def ed(day, id, topic="ИИ", kind="news", mode="reviewed"):
             item=copy.deepcopy(self.data["editions"][0]["events"][0])
