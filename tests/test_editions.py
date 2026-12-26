@@ -22,6 +22,21 @@ class EditionTests(unittest.TestCase):
         self.assertEqual(ed["mode"],"pilot")
         self.assertIn("scope",ed)
         self.assertTrue(validate(json.loads((ROOT/"data/editions.json").read_text())))
+    def test_youtube_preview_is_explicit_and_media_credit_not_nested(self):
+        data=copy.deepcopy(self.data);ed=data["editions"][0];ed["mode"]="reviewed"
+        ev=ed["events"][0];ev["kind"]="video"
+        image={"url":"edition-assets/media/astra-limits.svg","source":"https://example.com/image","alt":"Тест","credit":"Источник","width":800,"height":420}
+        ev["media"]={"video":{"url":"https://www.youtube.com/watch?v=zoafLkiEZB8","label":"Смотреть оригинал","thumbnail":image}}
+        with tempfile.TemporaryDirectory() as d:
+            out=Path(d);build(validate(data),out)
+            for path in (out/"index.html",out/"editions/2026-12-24.html"):
+                h=path.read_text();self.assertIn('data-youtube-id="zoafLkiEZB8" hidden',h);self.assertIn('Показать превью YouTube',h)
+                self.assertIn('href="https://www.youtube.com/watch?v=zoafLkiEZB8"',h)
+                self.assertNotIn('src="https://',h);self.assertNotIn('<iframe',h)
+                self.assertNotIn('class="feed-video-cover"',h)
+                self.assertIn("frame-src 'none'",h)
+            ev["media"]["video"]["url"]="https://example.com/watch?v=zoafLkiEZB8"
+            build(validate(data),out);self.assertNotIn('data-youtube-id=',(out/"index.html").read_text())
     def test_bad_records(self):
         for mutation in (
             lambda ed: ed["events"][0].update(date="2099-01-01"),
@@ -147,6 +162,38 @@ class EditionTests(unittest.TestCase):
                         self.assertIn("редакционная перепроверка не проведена",page.read_text())
                     self.assertGreater(len(list((out/"dispatches").glob("*.html"))),0)
                 finally: server.shutdown();thread.join()
+    def test_rolling_feed_90_days_and_stable_topics(self):
+        def ed(day, id, topic="ИИ", kind="news", mode="reviewed"):
+            item=copy.deepcopy(self.data["editions"][0]["events"][0])
+            item.update(id=id,date=day,topic=topic, title=id,sources=[{"name":"Fixture","url":f"https://example.com/{id}"}],kind=kind)
+            return {"date":day,"mode":mode,"scope":"Проверенный охват","events":[item]}
+        data={"editions":[ed("2026-12-26","newest"),ed("2026-12-25","yesterday","Часы", "reading"),ed("2026-09-28","boundary"),ed("2026-09-27","outside"),ed("2026-12-27","pilot",mode="pilot")]}
+        with tempfile.TemporaryDirectory() as d:
+            build(validate(data),Path(d))
+            result=(Path(d)/"index.html").read_text()
+            # Anchor is latest published, not a local clock or newer pilot.
+            self.assertIn("26 декабря 2026",result)
+            self.assertIn('data-event="2026-09-28-boundary"',result)
+            self.assertNotIn('data-event="2026-09-27-outside"',result)
+            self.assertNotIn('data-event="2026-12-27-pilot"',result)
+            self.assertEqual(result.count("data-feed-day>"),3)
+            self.assertIn('data-topic="Скидки и предложения" disabled',result)
+            self.assertIn('data-topic="Часы">Часы <span class="chip-count">1',result)
+            self.assertIn('data-kind="reading"',result)
+            self.assertIn('data-event="2026-12-25-yesterday"',result)
+            self.assertLess(result.index('data-event="2026-12-26-newest"'),result.index('data-event="2026-12-25-yesterday"'))
+            self.assertIn("Исторический архив отдельно",result)
+            self.assertTrue((Path(d)/"editions/2026-09-27.html").is_file())
+    def test_rolling_real_editions_keep_every_item_once(self):
+        eds=validate(json.loads((ROOT/"data/editions.json").read_text()))
+        from build_editions import rolling_issues,feed_topic
+        with tempfile.TemporaryDirectory() as d:
+            build(eds,Path(d)); result=(Path(d)/"index.html").read_text()
+            for ed in rolling_issues(eds):
+                for event in ed["events"]:
+                    self.assertEqual(result.count(f'data-event="{ed["date"]}-{event["id"]}"'),1)
+            self.assertEqual(feed_topic({"topic":"Часы и EDC","title":"Карманный фонарь"}),"EDC и стиль")
+            self.assertEqual(feed_topic({"topic":"Часы и EDC","title":"Часы года"}),"Часы")
     def test_pilot_refuses_publish(self):
         with tempfile.TemporaryDirectory() as d:
             data=Path(d)/"fixture.json";data.write_text(json.dumps(self.data))
