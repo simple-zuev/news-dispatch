@@ -1,5 +1,7 @@
 # Source Governance Report
 
+**Historical radar snapshot.** Last recorded Git update: 2026-07-22 12:07:17 MSK. These counts describe the old registry and are not current source coverage. Use `checked_at` and `coverage` in the existing `edition-shortlist` artifact for current collection evidence.
+
 Status: pre-publication source governance artifact.
 
 This report summarizes source coverage, reliability flags and editorial review needs. It does not publish content and does not change feed lifecycle state.

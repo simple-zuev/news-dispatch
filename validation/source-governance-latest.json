@@ -1,5 +1,8 @@
 {
   "status": "pre-publication source governance artifact",
+  "historical": true,
+  "last_recorded_git_update": "2026-07-22T12:07:17+03:00",
+  "status_note": "Archived radar snapshot, not current coverage. Use checked_at and coverage in the existing edition-shortlist artifact.",
   "total_sources": 70,
   "enabled_sources": 65,
   "disabled_sources": 5,

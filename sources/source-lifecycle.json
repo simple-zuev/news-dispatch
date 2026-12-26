@@ -1,5 +1,7 @@
 {
   "version": 1,
+  "historical": true,
+  "status_note": "Archived radar lifecycle policy, not an inventory or health report for the active edition collector.",
   "purpose": "Autonomous source lifecycle registry. This file tracks policy states for candidate and live sources without requiring routine manual source selection.",
   "states": [
     "discovered",

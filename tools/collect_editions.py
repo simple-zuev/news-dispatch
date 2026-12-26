@@ -109,6 +109,23 @@ def fetch(feed,prior,now,timeout=8):
         # Keep validators for the next conditional fetch, never publish cached failed-feed rows.
         return prior,{"feed":feed.id,"status":"failed","error":type(error).__name__,"items":0,"bytes":0}
     return prior,{"feed":feed.id,"status":"failed","error":"TLS","items":0,"bytes":0}
+def observed_health(feed,prior,state,info,now):
+    """Record only observed checks in the existing cache, never infer an older success."""
+    previous=prior.get("health",{}) if prior.get("url")==feed.url else {}
+    if not isinstance(previous,dict): previous={}
+    last=previous.get("last_success_at")
+    try:
+        parsed=datetime.fromisoformat(last)
+        last=parsed.isoformat() if parsed.tzinfo is not None and parsed<=now else None
+    except (TypeError,ValueError): last=None
+    count=previous.get("observed_consecutive_failures",0)
+    if type(count) is not int or count<0: count=0
+    if info["status"] in {"200","304"}:
+        last,count=now.isoformat(),0
+    else:
+        count+=1
+    health={"last_success_at":last,"observed_consecutive_failures":count}
+    return dict(state,url=feed.url,health=health),dict(info,**health)
 def original_title(row):
     return " ".join(unicodedata.normalize("NFC",row["title"]).casefold().split())
 def same_event(a,b):
@@ -175,6 +192,7 @@ def collect(feeds_path,cache_path,output_path,now,hours=36,limit=25,timeout=8):
                 key=canonical(source["url"]);seen[key]=max(seen.get(key,""),ev["date"])
     with ThreadPoolExecutor(max_workers=8) as pool:
         results=list(pool.map(lambda f:fetch(f,cache.get(f.id,{}),now,timeout),feeds))
+    results=[observed_health(feed,cache.get(feed.id,{}),*result,now) for feed,result in zip(feeds,results)]
     state={feed.id:result[0] for feed,result in zip(feeds,results)}
     coverage=[r[1] for r in results]
     rows=[dict(row,score=radar.item_score(feed,row["title"],row["excerpt"],datetime.fromisoformat(row["published"]),now)) for feed,(new,info) in zip(feeds,results) if info["status"] in {"200","304"} for row in new.get("items",[])]
@@ -236,6 +254,13 @@ def artifact_projection(data):
     for info in coverage.get("sources",[]):
         if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,80}",info.get("feed","")) or info.get("status") not in {"200","304","failed"} or info.get("stream") not in radar.STREAMS: continue
         item={"feed":info["feed"],"stream":info["stream"],"status":info["status"],**{key:(info.get(key,0) if info["status"]!="failed" else None) for key in ("items","filtered","undated","invalid","future","fresh","offer_signals")}}
+        last=info.get("last_success_at")
+        try:
+            parsed=datetime.fromisoformat(last)
+            item["last_success_at"]=parsed.isoformat() if parsed.tzinfo is not None else None
+        except (TypeError,ValueError): item["last_success_at"]=None
+        count=info.get("observed_consecutive_failures")
+        item["observed_consecutive_failures"]=count if type(count) is int and count>=0 else None
         source_outcomes.append(item)
         group=stream_outcomes.setdefault(item["stream"],{"configured":0,"200":0,"304":0,"failed":0,"items":0,"filtered":0,"fresh":0,"offer_signals":0})
         group["configured"]+=1;group[item["status"]]+=1

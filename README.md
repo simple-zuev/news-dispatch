@@ -34,6 +34,10 @@ gh run download "$run" -R simple-zuev/news-dispatch --name edition-shortlist --d
 gh cache list -R simple-zuev/news-dispatch --ref refs/heads/main --key edition-feeds-v3-Linux- --sort created_at --order desc --limit 1
 ```
 
+Охват источников берётся только из штатного artifact с его `checked_at`; исторические `validation/source-health-latest.json`, `validation/source-governance-latest.*` и `sources/source-lifecycle.json` относятся к прежнему радару и не отражают текущее состояние. `coverage.sources[].last_success_at` — последний фактически наблюдавшийся успешный 200/304; `observed_consecutive_failures` — число последовательных неуспешных штатных сборов, наблюдавшихся с момента доступного кэша. При потере кэша история не восстанавливается искусственно: неизвестная дата остаётся `null`. Никаких дополнительных HTTP-проверок, автопереключений источника или отдельных отчётов.
+
+[iXBT официально экспортирует](https://www.ixbt.com/doc/export.html) независимые ленты новостей и статей. Используются их проверенные конечные RSS-адреса `/export/news/rss.xml` и `/export/articles/rss.xml`; обе принадлежат одному издателю и разделяют редакционный лимит. Общая лента не запрашивается отдельно.
+
 Cache восстанавливает только runner; редактор скачивает artifact, а не пытается напрямую прочитать/публиковать cache. Проверка публикации выполняется отдельно, одним редакционным проходом.
 
 Поле `kind` необязательно: `news` (по умолчанию), `reading` или `video`; первый news становится главной историей, остальные новости компактны, reading выделяется отдельно, а любые связанные видео попадают в горизонтальную полосу без дублирования событий. Для видео поле `media.video` обязательно; `duration_seconds` указывается только при проверенной длительности.
