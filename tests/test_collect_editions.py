@@ -112,6 +112,68 @@ class Tests(unittest.TestCase):
         a=c.artifact_projection({"checked_at":NOW.isoformat(),"lookback_hours":36,"coverage":coverage,"candidates":[],"source_groups":[specific]})
         self.assertEqual(a["source_links"][0]["stream"],"3d-printing")
         self.assertEqual(len(a["source_links"][0]["source_name"]),120)
+    def test_independent_public_lane_excludes_ads_private_urls_and_hard_noise(self):
+        from unittest.mock import patch
+        feed=replace(self.feed,min_relevance_score=.99,include_keywords=("rare keyword",),exclude_keywords=("sports",))
+        items=[
+            ("Unbiased source article","https://example.com/public","An interesting but unmatched topic"),
+            ("Advertisement: coupon","https://example.com/ad","Sponsored"),
+            ("Sport news","https://example.com/sport","Sports"),
+            ("Private query","https://example.com/private?token=secret","Unmatched"),
+        ]
+        payload=("<rss><channel>"+"".join(
+            f"<item><title>{title}</title><link>{url}</link><pubDate>Wed, 23 Dec 2026 22:30:00 GMT</pubDate><description>{desc}</description></item>"
+            for title,url,desc in items)+"</channel></rss>").encode()
+        public=[]
+        editorial,offers,stats=c.parse_with_stats(feed,payload,NOW,public)
+        self.assertEqual(editorial,[])
+        self.assertEqual(offers,[])
+        self.assertEqual(stats["filtered"],4)
+        self.assertEqual(stats["public_excluded"],2)
+        self.assertEqual(stats["public_noncanonical"],1)
+        self.assertEqual([r["url"] for r in public],["https://example.com/public"])
+        self.assertNotIn("excerpt",public[0])
+        with tempfile.TemporaryDirectory() as directory:
+            directory=Path(directory)
+            cache=directory/"cache.json";out=directory/"out.json"
+            state={"items":editorial,"public_items":public,"offers":offers}
+            info={"feed":feed.id,"status":"200","items":0,"public_items":1,**stats,"bytes":len(payload)}
+            with patch.object(c.radar,"load_config",return_value=([feed],{})), patch.object(c,"fetch",return_value=(state,info)) as fetch:
+                c.collect(directory/"unused",cache,out,NOW)
+                fetch.assert_called_once()
+            artifact=c.artifact_projection(c.read_json(out,{}))
+            self.assertEqual(artifact["candidates"],[])
+            self.assertEqual([row["url"] for row in artifact["source_links"]],["https://example.com/public"])
+            self.assertEqual(artifact["coverage"]["sources"][0]["public_fresh"],1)
+            self.assertEqual(artifact["coverage"]["sources"][0]["filtered"],4)
+            self.assertNotIn("secret",str(artifact))
+    def test_specialized_routing_preserved_before_shortlist(self):
+        feeds,_=c.radar.load_config(ROOT/"sources/feeds.json")
+        generic=c.parse(self.feed,RSS,NOW)[0][0]
+        rows=[]
+        for fid,stream in (("bambu-lab-blog","3d-printing"),("home-assistant-blog","home-lab")):
+            feed=replace(next(f for f in feeds if f.id==fid),min_relevance_score=0,include_keywords=(),exclude_keywords=())
+            public=[]
+            selected,_,_=c.parse_with_stats(feed,RSS.replace(b"example.com/a",fid.encode()+b".com/a"),NOW,public)
+            self.assertEqual(selected[0]["stream"],stream)
+            self.assertEqual(public[0]["stream"],stream)
+            self.assertEqual(c.feed_stream(feed),stream)
+            # Lowest ranking, still eligible through diversity pass.
+            rows.append(dict(selected[0],score=0))
+        many=[dict(generic,title=f"AI item {i}",stream="ai",publisher_id=f"ai-{i}",url=f"https://example.net/{i}",score=20) for i in range(30)]
+        candidates,_,_=c.shortlist(many+rows,NOW,36,3)
+        self.assertEqual({group["event"]["stream"] for group in candidates},{"ai","3d-printing","home-lab"})
+    def test_source_links_cutoff_prefers_actual_timestamp_not_url(self):
+        base=c.parse(self.feed,RSS,NOW)[0][0]
+        rows=[dict(base,url=f"https://example.com/z{i:03}",published="2026-12-24T05:00:00+00:00") for i in range(150)]
+        last=dict(base,url="https://example.com/aaa",published="2026-12-24T07:59:00+00:00")
+        rows.append(last)
+        data={"checked_at":NOW.isoformat(),"lookback_hours":36,"coverage":{"configured":1,"200":1,"304":0,"failed":0,"bytes":0,"fresh":0,"groups":0,"public_fresh":151},"candidates":[],"source_groups":rows}
+        artifact=c.artifact_projection(data)
+        self.assertEqual(len(artifact["source_links"]),150)
+        self.assertEqual(artifact["source_links"][0]["url"],last["url"])
+        self.assertEqual(artifact["source_links_omitted"],1)
+        self.assertEqual(artifact["source_links_unavailable"],0)
     def test_offer_review_route_is_separate_and_narrow(self):
         feeds,_=c.radar.load_config(ROOT/"sources/feeds.json")
         feed=next(f for f in feeds if f.id=="3dnews")
