@@ -43,20 +43,20 @@ if(filters){const wrap=filters.parentElement,left=wrap.querySelector('[data-filt
  for(const btn of [left,right])btn.addEventListener("click",()=>filters.scrollBy({left:Number(btn.dataset.filterScroll)*Math.max(100,filters.clientWidth*.75),behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"}));
  filters.addEventListener("scroll",updateFilters,{passive:true});new ResizeObserver(updateFilters).observe(filters);updateFilters()
 }
-const rows=[...document.querySelectorAll("[data-searchable]")];const buttons=[...controls.querySelectorAll("[data-topic]")];const input=controls.querySelector("input[type=search]");const count=document.querySelector("[data-result-count]");const empty=document.querySelector("[data-empty]");const reset=controls.querySelector("[data-reset]");const sections=[...document.querySelectorAll(".section-nav a")];const topicCurrent=controls.querySelector("[data-topic-current]");const kindButtons=[...controls.querySelectorAll("button[data-kind]")];let active="",kind="";
+const rows=[...document.querySelectorAll("[data-searchable]")];const buttons=[...controls.querySelectorAll("[data-topic]")];const input=controls.querySelector("input[type=search]");const count=document.querySelector("[data-result-count]");const empty=document.querySelector("[data-empty]");const reset=controls.querySelector("[data-reset]");const sections=[...document.querySelectorAll(".section-nav a")];const topicCurrent=controls.querySelector("[data-topic-current]");const kindButtons=[...controls.querySelectorAll("button[data-kind]")];const sourceSelect=controls.querySelector("[data-source-select]");let active="",kind="";
 function identity(row,i){return row.dataset.event||"archive-"+i}
 const total=new Set(rows.map(identity)).size;
 function refresh(){const q=(input?.value||"").toLocaleLowerCase("ru").trim();const visible=new Set();
-for(const [i,row] of rows.entries()){const ok=(!active||row.dataset.topic===active)&&(!kind||row.dataset.kind===kind||(kind==="video"&&row.hasAttribute("data-has-video")))&&(!q||(row.textContent+" "+[...row.querySelectorAll("time[datetime]")].map(t=>t.dateTime).join(" ")).toLocaleLowerCase("ru").includes(q));row.hidden=!ok;if(ok)visible.add(identity(row,i))}
+for(const [i,row] of rows.entries()){const ok=(!sourceSelect?.value||row.dataset.source===sourceSelect.value)&&(!active||row.dataset.topic===active)&&(!kind||row.dataset.kind===kind||(kind==="video"&&row.hasAttribute("data-has-video")))&&(!q||(row.textContent+" "+[...row.querySelectorAll("time[datetime]")].map(t=>t.dateTime).join(" ")).toLocaleLowerCase("ru").includes(q));row.hidden=!ok;if(ok)visible.add(identity(row,i))}
 for(const section of document.querySelectorAll("[data-section]"))section.hidden=!section.querySelector("[data-searchable]:not([hidden])");
 for(const day of document.querySelectorAll("[data-feed-day]"))day.hidden=day.hasAttribute("data-feed-empty")?!!(active||kind||q):!day.querySelector("[data-searchable]:not([hidden])");
 for(const front of document.querySelectorAll("[data-front]"))front.hidden=!front.querySelector("[data-section]:not([hidden])");
 for(const link of sections){const target=document.getElementById(link.hash.slice(1));link.hidden=!target||target.hidden}
 const shortcuts=document.querySelector(".section-nav");if(shortcuts)shortcuts.hidden=sections.every(link=>link.hidden);
-if(topicCurrent)topicCurrent.textContent=active||"Все темы";if(count)count.textContent="Показано: "+visible.size+" из "+total;if(empty)empty.hidden=visible.size!==0||(!active&&!kind&&!q&&!!document.querySelector("[data-feed-empty]"));if(reset)reset.hidden=!active&&!kind&&!q}
+if(topicCurrent)topicCurrent.textContent=active||"Все темы";if(count)count.textContent="Показано: "+visible.size+" из "+total;if(empty)empty.hidden=visible.size!==0||(!active&&!kind&&!q&&!!document.querySelector("[data-feed-empty]"));if(reset)reset.hidden=!active&&!kind&&!q&&!sourceSelect?.value}
 for(const button of buttons)button.addEventListener("click",()=>{active=button.dataset.topic||"";for(const b of buttons)b.setAttribute("aria-pressed",String(b===button));refresh()});
 for(const button of kindButtons)button.addEventListener("click",()=>{kind=button.dataset.kind||"";for(const b of kindButtons)b.setAttribute("aria-pressed",String(b===button));refresh()});
-if(reset)reset.addEventListener("click",()=>{active="";kind="";for(const b of kindButtons)b.setAttribute("aria-pressed",String(!b.dataset.kind));for(const b of buttons)b.setAttribute("aria-pressed",String(!b.dataset.topic));if(input)input.value="";refresh();(buttons[0]||input)?.focus()});
-if(input)input.addEventListener("input",refresh);controls.hidden=false;refresh()
+if(reset)reset.addEventListener("click",()=>{active="";kind="";for(const b of kindButtons)b.setAttribute("aria-pressed",String(!b.dataset.kind));for(const b of buttons)b.setAttribute("aria-pressed",String(!b.dataset.topic));if(input)input.value="";if(sourceSelect)sourceSelect.value="";refresh();(buttons[0]||input)?.focus()});
+if(input)input.addEventListener("input",refresh);if(sourceSelect)sourceSelect.addEventListener("change",refresh);controls.hidden=false;refresh()
 });
 })();

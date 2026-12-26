@@ -194,6 +194,36 @@ class EditionTests(unittest.TestCase):
                     self.assertEqual(result.count(f'data-event="{ed["date"]}-{event["id"]}"'),1)
             self.assertEqual(feed_topic({"topic":"Часы и EDC","title":"Карманный фонарь"}),"EDC и стиль")
             self.assertEqual(feed_topic({"topic":"Часы и EDC","title":"Часы года"}),"Часы")
+    def test_source_links_optional_bounded_and_separate(self):
+        def link(id,day="2026-12-24",publisher="Test publisher",stream="ai"):
+            return {"url":f"https://example.com/{id}","source_name":publisher,"source_date":day,"title":id,"stream":stream}
+        def issue(day, links):
+            return {"date":day,"mode":"no-news","scope":"Проверенный охват","events":[],"source_links":links}
+        data={"editions":[issue("2026-12-26",[link("newest"),link("duplicate")]),issue("2026-12-25",[link("older",publisher="Other",stream="gaming"),link("duplicate")]),issue("2026-09-27",[link("expired","2026-09-27")])]}
+        with tempfile.TemporaryDirectory() as d:
+            build(validate(data),Path(d)); root=Path(d)
+            page=(root/"sources/index.html").read_text()
+            self.assertIn("не проверенные редакцией утверждения",page)
+            self.assertIn('href="https://example.com/newest"',page)
+            self.assertIn('href="https://example.com/older"',page)
+            self.assertEqual(page.count('href="https://example.com/duplicate"'),1)
+            self.assertNotIn('href="https://example.com/expired"',page)
+            self.assertIn('data-source="Other" data-topic="Игры"',page)
+            self.assertIn('data-source-select',page)
+            self.assertIn('data-topic="Скидки и предложения" disabled',page)
+            self.assertNotIn('https://example.com/newest',(root/"index.html").read_text())
+        for mutation in (lambda row:row.update(stream="not-a-stream"),lambda row:row.update(source_date="2099-01-01"),lambda row:row.update(url="https://192.168.1.1/private"),lambda row:row.update(excerpt="do not publish"),lambda row:row.update(title="x"*241)):
+            bad=copy.deepcopy(data);mutation(bad["editions"][0]["source_links"][0])
+            with self.assertRaises(ValueError):validate(bad)
+        bad=copy.deepcopy(data);bad["editions"][0]["source_links"]=[link(str(i)) for i in range(151)]
+        with self.assertRaises(ValueError):validate(bad)
+        bad=copy.deepcopy(data);bad["editions"][0]["source_links"]*=2
+        with self.assertRaises(ValueError):validate(bad)
+        with tempfile.TemporaryDirectory() as d:
+            build(validate(self.data),Path(d))
+            result=(Path(d)/"sources/index.html").read_text()
+            self.assertIn("Широкая лента ещё не наполнена",result)
+            self.assertNotIn("data-searchable",result)
     def test_pilot_refuses_publish(self):
         with tempfile.TemporaryDirectory() as d:
             data=Path(d)/"fixture.json";data.write_text(json.dumps(self.data))
