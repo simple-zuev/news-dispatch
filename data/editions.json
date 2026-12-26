@@ -298,7 +298,15 @@
             "video": {
               "url": "https://www.youtube.com/watch?v=2RLvxtBpFP8",
               "label": "МИНАЕВ LIVE · YouTube",
-              "duration_seconds": 3769
+              "duration_seconds": 3769,
+              "thumbnail": {
+                "url": "https://i.ytimg.com/vi/2RLvxtBpFP8/hqdefault.jpg",
+                "source": "https://www.youtube.com/watch?v=2RLvxtBpFP8",
+                "alt": "Миниатюра ролика «Обратная сторона великой литературы: Как жили Пушкин, Лермонтов и Гоголь / Уроки истории / МИНАЕВ»",
+                "credit": "YouTube · МИНАЕВ LIVE",
+                "width": 480,
+                "height": 360
+              }
             }
           }
         },
@@ -325,7 +333,15 @@
             "video": {
               "url": "https://www.youtube.com/watch?v=tcoRLzNqBKg",
               "label": "Космос Просто · YouTube",
-              "duration_seconds": 2171
+              "duration_seconds": 2171,
+              "thumbnail": {
+                "url": "https://i.ytimg.com/vi/tcoRLzNqBKg/hqdefault.jpg",
+                "source": "https://www.youtube.com/watch?v=tcoRLzNqBKg",
+                "alt": "Миниатюра ролика «Можно ли изменить реальность силой мысли? Квантовая физика»",
+                "credit": "YouTube · Космос Просто",
+                "width": 480,
+                "height": 360
+              }
             }
           }
         },
@@ -603,7 +619,15 @@
           "media": {
             "video": {
               "url": "https://www.youtube.com/watch?v=zoafLkiEZB8",
-              "label": "Смотреть доклад NVM Express"
+              "label": "Смотреть доклад NVM Express",
+              "thumbnail": {
+                "url": "https://i.ytimg.com/vi/zoafLkiEZB8/hqdefault.jpg",
+                "source": "https://www.youtube.com/watch?v=zoafLkiEZB8",
+                "alt": "Миниатюра ролика «NVMe Innovations in Windows»",
+                "credit": "YouTube · NVM Express",
+                "width": 480,
+                "height": 360
+              }
             },
             "image": {
               "url": "edition-assets/media/nvme-storage-media.webp",
@@ -858,7 +882,15 @@
           "media": {
             "video": {
               "url": "https://www.youtube.com/watch?v=LbeQAMkuVd0",
-              "label": "Смотреть оригинальный обзор Nothing"
+              "label": "Смотреть оригинальный обзор Nothing",
+              "thumbnail": {
+                "url": "https://i.ytimg.com/vi/LbeQAMkuVd0/hqdefault.jpg",
+                "source": "https://www.youtube.com/watch?v=LbeQAMkuVd0",
+                "alt": "Миниатюра ролика «Nothing CEO Reviews iPhone Duo»",
+                "credit": "YouTube · Nothing",
+                "width": 480,
+                "height": 360
+              }
             }
           }
         }

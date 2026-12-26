@@ -113,7 +113,12 @@ def validate_media(media):
         video=media["video"]
         keys(video,["url","label"],["thumbnail","duration_seconds"])
         url(video["url"]);plain(video["label"])
-        if "thumbnail" in video: validate_image(video["thumbnail"])
+        if "thumbnail" in video:
+            thumb=video["thumbnail"];validate_image(thumb)
+            if thumb["url"].startswith("https://"):
+                vid=youtube_id(video["url"]);parsed=urlsplit(thumb["url"])
+                if not vid or parsed.netloc!="i.ytimg.com" or parsed.query or parsed.fragment or not re.fullmatch(r"/vi(?:_webp)?/"+vid+r"/(?:default|mqdefault|hqdefault|sddefault|maxresdefault)\.(?:jpg|webp)",parsed.path) or thumb["source"]!=video["url"]:
+                    raise ValueError("external video thumbnail must match verified canonical YouTube id and original source")
         if "duration_seconds" in video and (type(video["duration_seconds"]) is not int or not 1<=video["duration_seconds"]<=86400):
             raise ValueError("video duration must be verified integer seconds")
 def validate(data):
@@ -195,7 +200,7 @@ def page(title,body,prefix="",current=""):
     raw=' aria-current="page"' if current=="sources" else ""
     return f"""<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://i.ytimg.com; connect-src 'self' https://www.youtube.com/oembed; frame-src 'none'; object-src 'none'; base-uri 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://i.ytimg.com; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'">
 <title>{e(title)} — News Dispatch</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%224%22%20fill%3D%22%23873d32%22%2F%3E%3Ctext%20x%3D%2216%22%20y%3D%2221%22%20text-anchor%3D%22middle%22%20fill%3D%22%23fffdf9%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-weight%3D%22800%22%20font-size%3D%2215%22%3END%3C%2Ftext%3E%3C%2Fsvg%3E"><link rel="stylesheet" href="{prefix}edition-assets/reader.css">
 <script src="{prefix}edition-assets/reader.js"></script></head><body>
 <a class="skip" href="#content">К содержанию</a>
@@ -206,7 +211,7 @@ def page(title,body,prefix="",current=""):
 <label class="theme">{icon("theme")}<span class="theme-label">Тема</span><select id="theme" aria-label="Цветовая тема"><option value="system">Система</option><option value="light">Светлая</option><option value="dark">Тёмная</option></select></label>
 </nav></div></header>
 <main id="content" class="shell">{body}</main>
-<footer class="site-footer"><div class="shell"><p>Источники приведены к каждому событию. Новость, заявление источника и редакционная оценка различаются.</p></div></footer>
+<footer class="site-footer"><div class="shell"><p>Источники приведены к каждому событию. Новость, заявление источника и редакционная оценка различаются.</p><p>Миниатюры YouTube загружаются с CDN провайдера при прокрутке; провайдер получает сетевые данные запроса. <a href="https://www.youtube.com/t/terms">Условия YouTube</a> · <a href="https://policies.google.com/privacy">Конфиденциальность Google</a>. Видео открывается по ссылке, не воспроизводится в ленте.</p></div></footer>
 </body></html>"""
 def relative(value,prefix):
     return value if value.startswith("https://") else prefix+value
@@ -269,14 +274,14 @@ def duration_label(seconds):
     if seconds is None: return ""
     hours,remain=divmod(seconds,3600);minutes,secs=divmod(remain,60)
     return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
-def youtube_preview(video):
-    # Only a canonical public YouTube watch link; no provider URL is guessed
-    # or loaded by the offline renderer. The reader explicitly opts in.
-    parsed=urlsplit(video["url"])
-    params=parse_qsl(parsed.query)
+def youtube_id(url):
+    parsed=urlsplit(url);params=parse_qsl(parsed.query)
     if parsed.scheme!="https" or parsed.netloc!="www.youtube.com" or parsed.path!="/watch" or len(params)!=1 or params[0][0]!="v" or not re.fullmatch(r"[A-Za-z0-9_-]{11}",params[0][1]):
-        return ""
-    return f'<div class="external-preview" data-youtube-id="{e(params[0][1])}" hidden><button type="button" class="preview-button" data-preview-button>Показать превью YouTube</button><p class="preview-notice">По нажатию браузер обратится к YouTube за изображением, передав IP и данные запроса. Сайт не сохраняет копию. Используя превью, вы соглашаетесь с <a href="https://www.youtube.com/t/terms">условиями YouTube</a>; обработку данных описывает <a href="https://policies.google.com/privacy">политика конфиденциальности Google</a>. Видео можно открыть напрямую без превью.</p><p class="preview-status" data-preview-status role="status" aria-live="polite"></p><div data-preview-result></div></div>'
+        return None
+    return params[0][1]
+def linked_video_thumbnail(video,cover,prefix):
+    license_link=f' · <a href="{e(relative(cover["license"],prefix))}">Лицензия</a>' if "license" in cover else ""
+    return f'<figure class="media-figure feed-video-thumb" style="--media-ratio:{cover["width"]/cover["height"]:.6f}"><a class="feed-video-cover" href="{e(video["url"])}" aria-label="{e(video["label"])}"><img src="{e(relative(cover["url"],prefix))}" alt="{e(cover["alt"])}" width="{cover["width"]}" height="{cover["height"]}" loading="lazy" decoding="async" referrerpolicy="no-referrer"><span class="play-icon" aria-hidden="true">{icon("play")}</span></a><figcaption>{e(cover["credit"])} · <a href="{e(cover["source"])}">Источник изображения</a>{license_link}</figcaption></figure>'
 def video_item(ev,prefix):
     media=ev["media"];video=media["video"]
     # Prefer the verified thumbnail. If only a related editorial illustration
@@ -296,7 +301,7 @@ def video_item(ev,prefix):
     dom_id=ev["id"] if own else "video-"+ev["id"]
     cover_link=f'<a class="video-cover" href="{e(video["url"])}" aria-label="{e(video["label"])}">{visual}<span class="play-icon" aria-hidden="true">{icon("play")}</span>{badge}</a>'
     context=f'<p class="video-context">{e(ev["what"])}</p>{details(ev,include_what=True,include_title=True,include_sources=True)}' if own else f'<p class="video-context">{e(ev["title"])}</p>{details(ev,include_what=True,include_title=True,include_sources=True)}'
-    return f'<article class="video-item" {entry_attr(ev,dom_id)}>{cover_link}{youtube_preview(video)}{meta(ev)}<h3><a href="{e(video["url"])}">{e(heading)}</a></h3>{context}{credit}</article>'
+    return f'<article class="video-item" {entry_attr(ev,dom_id)}>{cover_link}{meta(ev)}<h3><a href="{e(video["url"])}">{e(heading)}</a></h3>{context}{credit}</article>'
 def edition(ed,prefix=""):
     topics=list(dict.fromkeys(filter_topic(ev["topic"]) for ev in ed["events"]))
     weekly=f'<section class="weekly"><h2>Итоги недели</h2><p>{e(ed["weekly_summary"])}</p></section>' if "weekly_summary" in ed else ""
@@ -387,16 +392,18 @@ def rolling_card(ev,issue_date):
     attr=f'id="{e(uid)}" data-searchable data-event="{e(uid)}" data-topic="{e(feed_topic(ev))}" data-kind="{k}"{has_video}'
     fmt={"news":"Новость","reading":"Почитать","video":"Видео"}[k]
     media=ev.get("media",{})
-    preview=event_visual(ev,"")
     video=media.get("video")
+    cover=video.get("thumbnail") if video else None
+    video_image=cover or (media.get("image") if k=="video" else None)
+    # Keep one prominent visual for video cards; related editorial illustration
+    # remains accessible in details if an actual thumbnail replaces it.
+    preview="" if k=="video" and video_image else event_visual(ev,"")
     if video:
-        cover=video.get("thumbnail")
-        if cover:
-            preview+=figure(cover,"")
+        if video_image:
+            preview+=linked_video_thumbnail(video,video_image,"")
         duration=duration_label(video.get("duration_seconds"))
         preview+=f'<a class="feed-video-link" href="{e(video["url"])}">{icon("play")}{e(video["label"])}{(" · "+e(duration)) if duration else ""}</a>'
-        preview+=youtube_preview(video)
-    return f'<article class="feed-card" {attr}><p class="feed-format">{fmt}</p>{meta(ev)}<h3>{e(ev["title"])}</h3>{preview}<p class="feed-deck">{e(ev["what"])}</p>{details(ev)}{sources(ev)}</article>'
+    return f'<article class="feed-card" {attr}><p class="feed-format">{fmt}</p>{meta(ev)}<h3>{e(ev["title"])}</h3>{preview}<p class="feed-deck">{e(ev["what"])}</p>{details(ev,include_image=bool(k=="video" and cover and media.get("image")))}{sources(ev)}</article>'
 def rolling_feed(eds):
     issues=rolling_issues(eds)
     # Pilot-only builds remain truthful locally and are refused by --publish.
