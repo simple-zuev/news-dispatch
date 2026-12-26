@@ -8,6 +8,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+import re
+from collections import Counter
 from pathlib import Path
 import ssl
 import unicodedata
@@ -20,6 +22,21 @@ from build_editions import url as public_url
 
 ROOT=Path(__file__).resolve().parents[1]
 MAX_BYTES=2*1024*1024
+SOURCE_LINK_LIMIT=150
+OFFER_REVIEW_LIMIT=20
+# A bounded initial route, not a generic bypass of advertising exclusions.
+OFFER_PUBLISHERS={"3dnews":"3dnews.ru","ixbt-news":"ixbt.com","dtf-games":"dtf.ru"}
+OFFER_SIGNAL=re.compile(r"\b(?:скидк\w*|распродаж\w*|подешевел\w*|снижени\w* цен\w*|discount\w*|price drop|sale)\b",re.I)
+OFFER_PRICE=re.compile(r"\d\s*%|\d[\d\s.,]*\s*(?:₽|руб\.?|тенге|₸|€|\$|USD|EUR|RUB|KZT)|(?:€|\$|₽|₸)\s*\d",re.I)
+OFFER_AD=re.compile(r"\b(?:реклама|партн[её]рск\w* материал\w*|промокод\w*|розыгрыш\w*|affiliate|sponsored|advertisement|coupon|giveaway|gift guide)\b",re.I)
+def offer_review_signal(feed,title,summary,link):
+    domain=OFFER_PUBLISHERS.get(feed.id)
+    if not domain: return False
+    try: public_url(link)
+    except (ValueError,TypeError): return False
+    host=urlsplit(link).hostname or ""
+    if host not in {domain,"www."+domain}: return False
+    return bool(OFFER_SIGNAL.search(title) and OFFER_PRICE.search(title+" "+summary) and not OFFER_AD.search(title+" "+summary))
 def canonical(url):
     try:
         p=urlsplit(url)
@@ -29,27 +46,40 @@ def canonical(url):
         return urlunsplit((p.scheme.lower(),p.netloc.lower(),p.path or "/",urlencode(q),""))
     except ValueError:
         return ""
-def parse(feed,body,now):
+def parse_with_stats(feed,body,now):
     rows=[]
-    undated=0
+    offers=[]
+    stats={"undated":0,"filtered":0,"invalid":0,"future":0}
     for node in radar.feed_nodes(ET.fromstring(body)):
         title=radar.clean_text(radar.text_of(node,("title",)),240)
         url=canonical(radar.clean_text(radar.link_of(node),1000))
         kind,raw_date=next(((key,value) for key in ("pubDate","published","date","updated") if (value:=radar.text_of(node,(key,)))),("",""))
         dt=radar.parse_date(raw_date,None)
-        if not title or not url: continue
-        if dt is None:
-            undated+=1
+        if not title or not url:
+            stats["invalid"]+=1
             continue
-        if dt>now+timedelta(minutes=5): continue
+        if dt is None:
+            stats["undated"]+=1
+            continue
+        if dt>now+timedelta(minutes=5):
+            stats["future"]+=1
+            continue
         summary=radar.clean_text(radar.text_of(node,("description","summary","content")),300)
+        if offer_review_signal(feed,title,summary,url):
+            offers.append({"title":title,"url":url,"published":dt.isoformat(),"date_kind":kind,"feed_id":feed.id,"source_name":feed.title,"stream":"deals"})
         rel=radar.relevance_score(feed,title,summary)
-        if rel<feed.min_relevance_score: continue
+        if rel<feed.min_relevance_score:
+            stats["filtered"]+=1
+            continue
         rows.append({"title":title,"url":url,"published":dt.isoformat(),"date_kind":kind,"excerpt":summary,"feed_id":feed.id,"publisher_id":feed.publisher_id,"source_name":feed.title,"source_class":feed.source_class,"stream":radar.classify(feed,title,summary),"score":radar.item_score(feed,title,summary,dt,now)})
-    return rows,undated
+    return rows,offers,stats
+
+def parse(feed,body,now):
+    rows,_,stats=parse_with_stats(feed,body,now)
+    return rows,stats["undated"]
 def fetch(feed,prior,now,timeout=8):
     headers={"User-Agent":radar.USER_AGENT}
-    fingerprint=hashlib.sha256(("v2-date-kind:"+repr(feed)).encode()).hexdigest()
+    fingerprint=hashlib.sha256(("v3-public-link-index:"+repr(feed)).encode()).hexdigest()
     if prior.get("url")==feed.url and prior.get("fingerprint")==fingerprint:
         if prior.get("etag"): headers["If-None-Match"]=prior["etag"]
         if prior.get("last_modified"): headers["If-Modified-Since"]=prior["last_modified"]
@@ -63,13 +93,13 @@ def fetch(feed,prior,now,timeout=8):
                 with urllib.request.urlopen(request,timeout=timeout,context=context) as response:
                     body=response.read(MAX_BYTES+1)
                     if len(body)>MAX_BYTES: raise ValueError("feed exceeds response cap")
-                    rows,undated=parse(feed,body,now)
-                    state={"url":feed.url,"fingerprint":fingerprint,"etag":response.headers.get("ETag"),"last_modified":response.headers.get("Last-Modified"),"items":rows,"undated":undated}
-                    return state,{"feed":feed.id,"status":"200","items":len(rows),"undated":undated,"bytes":len(body)}
+                    rows,offers,stats=parse_with_stats(feed,body,now)
+                    state={"url":feed.url,"fingerprint":fingerprint,"etag":response.headers.get("ETag"),"last_modified":response.headers.get("Last-Modified"),"items":rows,"offers":offers,**stats}
+                    return state,{"feed":feed.id,"status":"200","items":len(rows),"offer_signals":len(offers),**stats,"bytes":len(body)}
             except urllib.error.HTTPError as error:
                 if error.code==304 and "items" in prior:
                     error.close()
-                    return prior,{"feed":feed.id,"status":"304","items":len(prior["items"]),"undated":prior.get("undated",0),"bytes":0}
+                    return prior,{"feed":feed.id,"status":"304","items":len(prior["items"]),"offer_signals":len(prior.get("offers",[])),**{k:prior.get(k,0) for k in ("undated","filtered","invalid","future")},"bytes":0}
                 raise
             except urllib.error.URLError as error:
                 if isinstance(error.reason,ssl.SSLCertVerificationError) and i+1<len(contexts): continue
@@ -82,7 +112,7 @@ def original_title(row):
     return " ".join(unicodedata.normalize("NFC",row["title"]).casefold().split())
 def same_event(a,b):
     return a["stream"]==b["stream"] and a["published"][:10]==b["published"][:10] and a["publisher_id"]!=b["publisher_id"] and original_title(a)==original_title(b)
-def shortlist(rows,now,hours,limit,seen=None):
+def group_fresh(rows,now,hours,seen=None):
     cutoff=now-timedelta(hours=hours)
     seen=seen or {}
     fresh=[]
@@ -102,6 +132,9 @@ def shortlist(rows,now,hours,limit,seen=None):
             groups.append({"representative":row,"sources":[row],"urls":{row["url"]}})
         elif row["url"] not in match["urls"] and len(match["sources"])<3:
             match["sources"].append(row);match["urls"].add(row["url"])
+    return fresh,groups
+
+def select_groups(groups,limit):
     # Preserve the strongest eligible candidate per covered stream before
     # allowing high-volume streams to fill the remaining editorial shortlist.
     # This is not a publication quota and never relaxes the publisher cap.
@@ -116,7 +149,11 @@ def shortlist(rows,now,hours,limit,seen=None):
             chosen.add(i);covered.add(stream)
             counts[publisher]=counts.get(publisher,0)+1
     selected=[{"event":groups[i]["representative"],"sources":groups[i]["sources"]} for i in sorted(chosen)]
-    return selected,len(fresh),len(groups)
+    return selected
+
+def shortlist(rows,now,hours,limit,seen=None):
+    fresh,groups=group_fresh(rows,now,hours,seen)
+    return select_groups(groups,limit),len(fresh),len(groups)
 def read_json(path,default):
     if not path.exists(): return default
     return json.loads(path.read_text(encoding="utf-8"))
@@ -141,10 +178,27 @@ def collect(feeds_path,cache_path,output_path,now,hours=36,limit=25,timeout=8):
     coverage=[r[1] for r in results]
     rows=[dict(row,score=radar.item_score(feed,row["title"],row["excerpt"],datetime.fromisoformat(row["published"]),now)) for feed,(new,info) in zip(feeds,results) if info["status"] in {"200","304"} for row in new.get("items",[])]
     print_status={kind:sum(c["status"]==kind for c in coverage) for kind in ("200","304","failed")}
-    selected,nfresh,ngroups=shortlist(rows,now,hours,limit,seen)
+    fresh,groups=group_fresh(rows,now,hours,seen)
+    selected=select_groups(groups,limit)
+    nfresh,ngroups=len(fresh),len(groups)
+    fresh_counts=Counter(row["feed_id"] for row in fresh)
+    group_counts=Counter(group["representative"]["stream"] for group in groups)
+    for feed,info in zip(feeds,coverage):
+        info.update(stream=feed.stream,fresh=fresh_counts[feed.id])
+    offers=[row for new,info in results if info["status"] in {"200","304"} for row in new.get("offers",[]) if now-timedelta(hours=hours)<=datetime.fromisoformat(row["published"])<=now+timedelta(minutes=5) and (row["url"] not in seen or row["published"][:10]>seen[row["url"]])]
     save(cache_path,state)
-    save(output_path,{"checked_at":now.isoformat(),"lookback_hours":hours,"coverage":{"configured":len(feeds),**print_status,"bytes":sum(c.get("bytes",0) for c in coverage),"fresh":nfresh,"groups":ngroups,"sources":coverage},"candidates":selected})
+    save(output_path,{"checked_at":now.isoformat(),"lookback_hours":hours,"coverage":{"configured":len(feeds),**print_status,"bytes":sum(c.get("bytes",0) for c in coverage),"fresh":nfresh,"groups":ngroups,"sources":coverage,"groups_by_stream":dict(group_counts)},"candidates":selected,"source_groups":groups_to_records(groups),"offers":offers})
     print(json.dumps({"coverage":print_status,"fresh":nfresh,"groups":ngroups,"candidates":len(selected)}))
+def groups_to_records(groups):
+    records=[]
+    for group in groups:
+        # Unpublishable representative (e.g. private query) must not suppress a safe corroborating link.
+        for row in [group["representative"],*group["sources"]]:
+            try: public_url(row["url"])
+            except (ValueError,TypeError): continue
+            records.append(row);break
+    return records
+
 def artifact_projection(data):
     """Bounded public RSS metadata for the editor; not a publishable edition."""
     def source(row):
@@ -159,7 +213,36 @@ def artifact_projection(data):
         if event is None: continue
         evidence=[item for row in group["sources"] if (item:=source(row)) is not None]
         compact.append({"event":event,"stream":group["event"]["stream"],"sources":evidence})
-    return {"checked_at":data["checked_at"],"lookback_hours":data["lookback_hours"],"status":"candidate_shortlist_not_editorially_verified","coverage":{key:coverage[key] for key in ("configured","200","304","failed","bytes","fresh","groups")},"omitted_noncanonical_urls":len(data["candidates"])-len(compact),"candidates":compact}
+    def public_link(row):
+        try: link=public_url(row["url"])
+        except (ValueError,TypeError): return None
+        stream=row.get("stream")
+        if stream not in radar.STREAMS and stream!="deals": return None
+        return {"title":row["title"][:240],"url":link,"source_name":row["source_name"][:160],"source_date":row["published"][:10],"stream":stream}
+    links=[]; seen_urls=set()
+    for row in data.get("source_groups",[]):
+        item=public_link(row)
+        if item and item["url"] not in seen_urls:
+            links.append(item);seen_urls.add(item["url"])
+    # The source-links limit is independent of the editorial shortlist and publisher cap.
+    links.sort(key=lambda item:(item["source_date"],item["url"]),reverse=True)
+    offers=[]; seen_urls=set()
+    for row in sorted(data.get("offers",[]),key=lambda row:(row["published"],row["url"]),reverse=True):
+        item=public_link(row)
+        if item and item["url"] not in seen_urls:
+            offers.append(item);seen_urls.add(item["url"])
+    source_outcomes=[]; stream_outcomes={}
+    for info in coverage.get("sources",[]):
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,80}",info.get("feed","")) or info.get("status") not in {"200","304","failed"} or info.get("stream") not in radar.STREAMS: continue
+        item={"feed":info["feed"],"stream":info["stream"],"status":info["status"],**{key:(info.get(key,0) if info["status"]!="failed" else None) for key in ("items","filtered","undated","invalid","future","fresh","offer_signals")}}
+        source_outcomes.append(item)
+        group=stream_outcomes.setdefault(item["stream"],{"configured":0,"200":0,"304":0,"failed":0,"items":0,"filtered":0,"fresh":0,"offer_signals":0})
+        group["configured"]+=1;group[item["status"]]+=1
+        for key in ("items","filtered","fresh","offer_signals"): group[key]+=item[key] or 0
+    for stream,count in coverage.get("groups_by_stream",{}).items():
+        if stream in radar.STREAMS: stream_outcomes.setdefault(stream,{})["groups"]=count
+    for group in stream_outcomes.values(): group.setdefault("groups",0)
+    return {"checked_at":data["checked_at"],"lookback_hours":data["lookback_hours"],"status":"candidate_shortlist_not_editorially_verified","coverage":{**{key:coverage[key] for key in ("configured","200","304","failed","bytes","fresh","groups")},"sources":source_outcomes,"streams":stream_outcomes},"omitted_noncanonical_urls":len(data["candidates"])-len(compact),"candidates":compact,"source_links":links[:SOURCE_LINK_LIMIT],"source_links_eligible":len(links),"source_links_unavailable":max(0,coverage["groups"]-len(links)),"source_links_omitted":len(links)-min(len(links),SOURCE_LINK_LIMIT),"offer_candidates":offers[:OFFER_REVIEW_LIMIT],"offer_candidates_eligible":len(offers)}
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--feeds",type=Path,default=ROOT/"sources/feeds.json")
