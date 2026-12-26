@@ -496,9 +496,8 @@ def build(eds,out):
         (out/path).write_text(page(ed["date"],edition(ed,"../"),"../",current="home"),encoding="utf-8")
         newlinks.append(f'<li class="archive-item" data-searchable>{time_tag(ed["date"])}<a href="{path}">{e(MODES[ed["mode"]])} · {len(ed["events"])} событий</a></li>')
     oldlinks=[]
-    for path in sorted(DISPATCH_DIR.rglob("*.md"),reverse=True):
-        dis=load_dispatch(path)
-        if dis is None: continue
+    historical=(load_dispatch(path) for path in DISPATCH_DIR.rglob("*.md"))
+    for dis in sorted((dis for dis in historical if dis is not None),key=lambda dis:(dis.date,dis.output_name),reverse=True):
         name=dis.output_name
         content=f'<section class="secondary"><p class="eyebrow">Исторический выпуск · {time_tag(dis.date)} (архив до 30.10.2026)</p><p class="archive-warning"><strong>Исторический материал:</strong> редакционная перепроверка не проведена; возможны неточности. Не считать текущей новостью или подтверждённым выводом.</p><h1 class="page-heading">{e(dis.title)}</h1><div class="legacy-body">{markdown_to_html(dis.body)}</div></section>'
         (out/"dispatches"/name).write_text(page(dis.title,content,"../",current="archive"),encoding="utf-8")
