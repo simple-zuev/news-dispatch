@@ -49,7 +49,7 @@ const shortcuts=document.querySelector(".section-nav");if(shortcuts)shortcuts.hi
 if(topicCurrent)topicCurrent.textContent=active||"Все темы";if(count)count.textContent="Показано: "+visible.size+" из "+total;if(empty)empty.hidden=visible.size!==0||(!active&&!kind&&!q&&!sourceSelect?.value&&!!document.querySelector("[data-feed-empty]"));if(reset)reset.hidden=!active&&!kind&&!q&&!sourceSelect?.value}
 for(const button of buttons)button.addEventListener("click",()=>{active=button.dataset.topic||"";for(const b of buttons)b.setAttribute("aria-pressed",String(b===button));refresh()});
 for(const button of kindButtons)button.addEventListener("click",()=>{kind=button.dataset.kind||"";for(const b of kindButtons)b.setAttribute("aria-pressed",String(b===button));refresh()});
-if(reset)reset.addEventListener("click",()=>{active="";kind="";for(const b of kindButtons)b.setAttribute("aria-pressed",String(!b.dataset.kind));for(const b of buttons)b.setAttribute("aria-pressed",String(!b.dataset.topic));if(input)input.value="";if(sourceSelect)sourceSelect.value="";refresh();(input||kindButtons[0]||buttons[0])?.focus()});
+if(reset)reset.addEventListener("click",()=>{active="";kind="";for(const b of kindButtons)b.setAttribute("aria-pressed",String(!b.dataset.kind));for(const b of buttons)b.setAttribute("aria-pressed",String(!b.dataset.topic));if(input)input.value="";if(sourceSelect)sourceSelect.value="";refresh();const rail=controls.querySelector(".feed-topics");if(rail)rail.scrollLeft=0;(input||kindButtons[0]||buttons[0])?.focus()});
 if(input)input.addEventListener("input",refresh);if(sourceSelect)sourceSelect.addEventListener("change",refresh);controls.hidden=false;refresh()
 });
 })();

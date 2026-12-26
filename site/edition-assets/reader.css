@@ -243,4 +243,7 @@ body{line-height:1.6}
 .feed-card h3 a{color:inherit;text-decoration:none}
 .feed-card h3 a:hover,.feed-card h3 a:focus-visible{text-decoration:underline}
 @media(max-width:640px){.feed-topic-panel .feed-topics{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin;padding-block:2px 9px}.feed-topics button{flex:none;white-space:nowrap}}
+/* The archive toolbar's named grid area must not create implicit feed columns. */
+.feed-controls>.filter-status{grid-area:auto}
+@media(min-width:1200px){.feed-topic-panel .feed-topics{gap:5px}.feed-topics button{padding-inline:8px}}
 
