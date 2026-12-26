@@ -199,6 +199,28 @@ class EditionTests(unittest.TestCase):
                     self.assertEqual(result.count(f'data-event="{ed["date"]}-{event["id"]}"'),1)
             self.assertEqual(feed_topic({"topic":"Часы и EDC","title":"Карманный фонарь"}),"EDC и стиль")
             self.assertEqual(feed_topic({"topic":"Часы и EDC","title":"Часы года"}),"Часы")
+    def test_multi_topic_facets_and_direct_titles(self):
+        from build_editions import feed_topics, rolling_controls, rolling_card
+        eds=validate(json.loads((ROOT/"data/editions.json").read_text()))
+        items=[e for ed in eds for e in ed["events"]]
+        by_id={e["id"]:e for e in items}
+        for id,topics in {
+            "cbr-cfa-project":("Финансы","Цифровые активы"),
+            "speldosa-free-holiday":("Скидки и предложения","Музыка и DJ"),
+            "steam-winter-sale-2026-active":("Скидки и предложения","Игры"),
+            "parivas-additive-watches":("Часы","3D-печать")
+        }.items():
+            self.assertEqual(feed_topics(by_id[id]),topics)
+            self.assertIn('data-topics="'+"|".join(topics)+'"',rolling_card(by_id[id],"2026-12-26"))
+        controls=rolling_controls(items)
+        self.assertIn('data-topic="3D-печать">3D-печать <span class="chip-count">2',controls)
+        self.assertIn('data-kind="video" aria-pressed="false">Видео <span class="chip-count">6',controls)
+        self.assertNotIn('<details class="feed-topic-panel">',controls)
+        for id in ("cbr-cfa-project","nothing-iphone-duo-video"):
+            self.assertIn('<h3><a href=',rolling_card(by_id[id],"2026-12-26"))
+        for tags in (["bad"],["ИИ","ИИ"],["ИИ","Часы","Игры"],[{}],"ИИ"):
+            data=copy.deepcopy(self.data);data["editions"][0]["events"][0]["topic_tags"]=tags
+            with self.assertRaises(ValueError):validate(data)
     def test_source_links_optional_bounded_and_separate(self):
         def link(id,day="2026-12-24",publisher="Test publisher",stream="ai"):
             return {"url":f"https://example.com/{id}","source_name":publisher,"source_date":day,"title":id,"stream":stream}

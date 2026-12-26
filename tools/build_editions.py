@@ -152,12 +152,15 @@ def validate(data):
         if not isinstance(events,list) or (not events)!=(ed["mode"]=="no-news"): raise ValueError("empty edition must explicitly be no-news")
         ids=set(); urls=set()
         for event in events:
-            keys(event, ["id","date","topic","title","status","what","why","sources"], ["next","media","kind"])
+            keys(event, ["id","date","topic","title","status","what","why","sources"], ["next","media","kind","topic_tags"])
             if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,79}", plain(event["id"])) or event["id"] in ids: raise ValueError("invalid or duplicate event id")
             ids.add(event["id"])
             if iso(event["date"])>dt or event["status"] not in LABELS: raise ValueError("event date/status invalid")
             for k in ("topic","title","what","why"): plain(event[k])
             if "next" in event: plain(event["next"])
+            tags=event.get("topic_tags",[])
+            if not isinstance(tags,list) or len(tags)>2 or any(not isinstance(t,str) or t not in FEED_TOPICS for t in tags) or len(set(tags))!=len(tags):
+                raise ValueError("invalid secondary topic tags")
             if "media" in event: validate_media(event["media"])
             kind=event.get("kind","news")
             if kind not in {"news","reading","video"} or (kind=="video" and "video" not in event.get("media",{})):
@@ -370,6 +373,8 @@ def feed_topic(event):
     if any(w in t for w in ("культур","кино","истори","развлеч")): return "Культура"
     if any(w in t for w in ("пк","техник","технолог","желез","систем","софт","программ","платформ","гаджет","linux","windows","macos")): return "Техника и ПК"
     return "Другое"
+def feed_topics(event):
+    return tuple(dict.fromkeys((feed_topic(event), *event.get("topic_tags",[]))))
 def rolling_issues(eds):
     reviewed=[ed for ed in eds if ed["mode"] in ("reviewed","no-news")]
     if not reviewed: return []
@@ -377,19 +382,21 @@ def rolling_issues(eds):
     cutoff=anchor-timedelta(days=89)
     return [ed for ed in reviewed if cutoff<=date.fromisoformat(ed["date"])<=anchor]
 def rolling_controls(events):
-    counts={topic:sum(feed_topic(ev)==topic for ev in events) for topic in FEED_TOPICS}
+    counts={topic:sum(topic in feed_topics(ev) for ev in events) for topic in FEED_TOPICS}
     def chip(topic,label,count,active=False):
         unavailable=' disabled' if not count and topic else ''
         return f'<button type="button" aria-pressed="{str(active).lower()}" data-topic="{e(topic)}"{unavailable}>{e(label)} <span class="chip-count">{count}</span></button>'
     chips=chip("","Все темы",len(events),True)+"".join(chip(t,t,counts[t]) for t in FEED_TOPICS)
     kinds=(("","Все форматы"),("news","Новости"),("reading","Почитать"),("video","Видео"))
-    kind_buttons="".join(f'<button type="button" data-kind="{k}" aria-pressed="{str(not k).lower()}">{label}</button>' for k,label in kinds)
-    return f'<div class="feed-controls" data-controls hidden><div class="feed-tools"><div class="kind-filters" role="group" aria-label="Формат">{kind_buttons}</div><label class="search">{icon("search")}<span class="search-label">Поиск</span><input type="search" placeholder="Поиск по ленте…" aria-label="Поиск по ленте" autocomplete="off"></label></div><details class="feed-topic-panel"><summary>Темы · {len(FEED_TOPICS)} <span class="topic-current" data-topic-current>Все темы</span></summary><div class="feed-topics" role="group" aria-label="Темы ленты">{chips}</div></details><div class="filter-status"><p class="result-count" data-result-count aria-live="polite"></p><button class="reset-filter" type="button" data-reset hidden>Сбросить фильтры</button></div></div>'
+    def kind_count(k):
+        return sum(not k or ev.get("kind","news")==k or (k=="video" and "video" in ev.get("media",{})) for ev in events)
+    kind_buttons="".join(f'<button type="button" data-kind="{k}" aria-pressed="{str(not k).lower()}">{label} <span class="chip-count">{kind_count(k)}</span></button>' for k,label in kinds)
+    return f'<div class="feed-controls" data-controls hidden><div class="feed-tools"><div class="kind-filters" role="group" aria-label="Формат">{kind_buttons}</div><label class="search">{icon("search")}<span class="search-label">Поиск</span><input type="search" placeholder="Поиск по ленте…" aria-label="Поиск по ленте" autocomplete="off"></label></div><div class="feed-topic-panel"><div class="feed-topic-heading"><span>Темы</span><span class="topic-current" data-topic-current>Все темы</span></div><div class="feed-topics" role="group" aria-label="Темы ленты">{chips}</div></div><div class="filter-status"><p class="result-count" data-result-count aria-live="polite"></p><button class="reset-filter" type="button" data-reset hidden>Сбросить фильтры</button></div></div>'
 def rolling_card(ev,issue_date):
     k=ev.get("kind","news")
     uid=f'{issue_date}-{ev["id"]}'
     has_video=" data-has-video" if "video" in ev.get("media",{}) else ""
-    attr=f'id="{e(uid)}" data-searchable data-event="{e(uid)}" data-topic="{e(feed_topic(ev))}" data-kind="{k}"{has_video}'
+    attr=f'id="{e(uid)}" data-searchable data-event="{e(uid)}" data-topic="{e(feed_topic(ev))}" data-kind="{k}" data-topics="{e("|".join(feed_topics(ev)))}"{has_video}'
     fmt={"news":"Новость","reading":"Почитать","video":"Видео"}[k]
     media=ev.get("media",{})
     video=media.get("video")
@@ -403,7 +410,11 @@ def rolling_card(ev,issue_date):
             preview+=linked_video_thumbnail(video,video_image,"")
         duration=duration_label(video.get("duration_seconds"))
         preview+=f'<a class="feed-video-link" href="{e(video["url"])}">{icon("play")}{e(video["label"])}{(" · "+e(duration)) if duration else ""}</a>'
-    return f'<article class="feed-card" {attr}><p class="feed-format">{fmt}</p>{meta(ev)}<h3>{e(ev["title"])}</h3>{preview}<p class="feed-deck">{e(ev["what"])}</p>{details(ev,include_image=bool(k=="video" and cover and media.get("image")))}{sources(ev)}</article>'
+    title=e(ev["title"])
+    title_url=video["url"] if k=="video" and video else ev["sources"][0]["url"] if len(ev["sources"])==1 else None
+    if title_url:
+        title=f'<a href="{e(title_url)}">{title}</a>'
+    return f'<article class="feed-card" {attr}><p class="feed-format">{fmt}</p>{meta(ev)}<h3>{title}</h3>{preview}<p class="feed-deck">{e(ev["what"])}</p>{details(ev,include_image=bool(k=="video" and cover and media.get("image")))}{sources(ev)}</article>'
 def rolling_feed(eds):
     issues=rolling_issues(eds)
     # Pilot-only builds remain truthful locally and are refused by --publish.
@@ -411,7 +422,7 @@ def rolling_feed(eds):
     all_events=[ev for ed in issues for ev in ed["events"]]
     latest=issues[0]["date"]; oldest=issues[-1]["date"]
     scope=f'С {date_label(oldest)} · окно до 90 дней наполняется по мере публикаций.'
-    out=[f'<section class="feed-heading"><h1>Лента новостей</h1><p class="eyebrow">Последний выпуск: {time_tag(latest)}</p><p class="feed-scope">{e(scope)} <a href="dispatches.html">Исторический архив отдельно</a>.</p><details class="coverage"><summary>Как формируется лента</summary><p>Из публичных источников отбираются значимые события с проверкой дат и первоисточников; лента не является полным зеркалом RSS. Числа рядом с темами показывают опубликованные материалы за доступный период.</p></details></section>',rolling_controls(all_events)]
+    out=[f'<section class="feed-heading"><h1>Лента новостей</h1><p class="eyebrow">Последний выпуск: {time_tag(latest)}</p><p class="feed-scope">{e(scope)} <a href="dispatches.html">Исторический архив отдельно</a>.</p><details class="coverage"><summary>Как формируется лента</summary><p>Из публичных источников отбираются значимые события с проверкой дат и первоисточников; лента не является полным зеркалом RSS. Числа рядом с темами и форматами учитывают остальные выбранные фильтры. Один материал может относиться к нескольким темам.</p></details></section>',rolling_controls(all_events)]
     for ed in issues:
         dt=ed["date"]
         weekly=f'<section class="weekly"><h2>Итоги недели</h2><p>{e(ed["weekly_summary"])}</p></section>' if "weekly_summary" in ed else ""
@@ -446,7 +457,7 @@ def source_feed(eds):
         return f'<button type="button" aria-pressed="{str(active).lower()}" data-topic="{e(topic)}"{unavailable}>{e(label)} <span class="chip-count">{count}</span></button>'
     chips=chip("","Все темы",len(rows),True)+"".join(chip(t,t,counts[t]) for t in FEED_TOPICS)
     opts='<option value="">Все источники</option>'+''.join(f'<option value="{e(x)}">{e(x)}</option>' for x in domains)
-    controls=f'<div class="feed-controls" data-controls hidden><div class="feed-tools"><label class="source-select-label">Источник <select data-source-select aria-label="Источник">{opts}</select></label><label class="search">{icon("search")}<span class="search-label">Поиск</span><input type="search" placeholder="Поиск по источникам…" aria-label="Поиск по источникам" autocomplete="off"></label></div><details class="feed-topic-panel"><summary>Темы · {len(FEED_TOPICS)} <span class="topic-current" data-topic-current>Все темы</span></summary><div class="feed-topics" role="group" aria-label="Темы источников">{chips}</div></details><div class="filter-status"><p class="result-count" data-result-count aria-live="polite"></p><button class="reset-filter" type="button" data-reset hidden>Сбросить фильтры</button></div></div>'
+    controls=f'<div class="feed-controls" data-controls hidden><div class="feed-tools"><label class="source-select-label">Источник <select data-source-select aria-label="Источник">{opts}</select></label><label class="search">{icon("search")}<span class="search-label">Поиск</span><input type="search" placeholder="Поиск по источникам…" aria-label="Поиск по источникам" autocomplete="off"></label></div><div class="feed-topic-panel"><div class="feed-topic-heading"><span>Темы</span><span class="topic-current" data-topic-current>Все темы</span></div><div class="feed-topics" role="group" aria-label="Темы источников">{chips}</div></div><div class="filter-status"><p class="result-count" data-result-count aria-live="polite"></p><button class="reset-filter" type="button" data-reset hidden>Сбросить фильтры</button></div></div>'
     out=[heading,controls]
     for day,links in grouped:
         cards=[]
