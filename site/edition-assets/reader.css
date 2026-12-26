@@ -246,4 +246,3 @@ body{line-height:1.6}
 /* The archive toolbar's named grid area must not create implicit feed columns. */
 .feed-controls>.filter-status{grid-area:auto}
 @media(min-width:1200px){.feed-topic-panel .feed-topics{gap:5px}.feed-topics button{padding-inline:8px}}
-
