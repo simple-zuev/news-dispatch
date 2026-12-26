@@ -13,7 +13,7 @@ NOW=datetime(2026,12,24,8,tzinfo=timezone.utc)
 RSS=b"""<rss><channel><item><title>Bank news</title><link>https://example.com/a?utm_source=feed&amp;id=1</link><pubDate>Wed, 23 Dec 2026 22:30:00 GMT</pubDate><description>Bank announcement</description></item><item><title>Old news</title><link>https://example.com/old</link><pubDate>Fri, 20 Nov 2026 12:00:00 GMT</pubDate></item><item><title>No date</title><link>https://example.com/undated</link></item><item><title>Future</title><link>https://example.com/future</link><pubDate>Fri, 25 Dec 2026 12:00:00 GMT</pubDate></item></channel></rss>"""
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.headers.get("If-None-Match")=='"stable"':
+        if self.path=="/unsolicited" or self.headers.get("If-None-Match")=='"stable"':
             self.send_response(304);self.end_headers();return
         self.send_response(200);self.send_header("ETag",'"stable"');self.send_header("Last-Modified","Wed, 23 Dec 2026 22:30:00 GMT");self.end_headers();self.wfile.write(RSS)
 class Tests(unittest.TestCase):
@@ -38,6 +38,27 @@ class Tests(unittest.TestCase):
                 self.assertEqual(selected[0]["event"]["url"],"https://example.com/a?id=1")
                 self.assertEqual(c.shortlist(state["items"],NOW+timedelta(days=3),36,25)[0],[])
                 self.assertEqual(c.shortlist(state["items"],NOW,36,25,seen={"https://example.com/a?id=1":"2026-12-23"})[0],[])
+            finally: server.shutdown();t.join()
+    def test_304_requires_matching_complete_public_cache(self):
+        with ThreadingHTTPServer(("127.0.0.1",0),Handler) as server:
+            t=threading.Thread(target=server.serve_forever,daemon=True);t.start()
+            try:
+                feed=replace(self.feed,url=f"http://127.0.0.1:{server.server_port}/feed")
+                state,first=c.fetch(feed,{},NOW)
+                self.assertEqual(first["status"],"200")
+                self.assertIn("public_items",state)
+                corrupted=dict(state)
+                corrupted.pop("public_items")
+                repaired,second=c.fetch(feed,corrupted,NOW)
+                self.assertEqual(second["status"],"200")
+                self.assertEqual(repaired["public_items"],state["public_items"])
+                _,unsolicited=c.fetch(replace(feed,url=feed.url.replace("/feed","/unsolicited")),corrupted,NOW)
+                self.assertEqual(unsolicited["status"],"failed")
+                # An obsolete schema must not use validators or infer an empty lane.
+                obsolete=dict(corrupted,fingerprint="obsolete")
+                new,third=c.fetch(feed,obsolete,NOW)
+                self.assertEqual(third["status"],"200")
+                self.assertEqual(new["public_items"],state["public_items"])
             finally: server.shutdown();t.join()
     def test_url_event_groups(self):
         rows,_=c.parse(self.feed,RSS,NOW)
@@ -112,6 +133,94 @@ class Tests(unittest.TestCase):
         a=c.artifact_projection({"checked_at":NOW.isoformat(),"lookback_hours":36,"coverage":coverage,"candidates":[],"source_groups":[specific]})
         self.assertEqual(a["source_links"][0]["stream"],"3d-printing")
         self.assertEqual(len(a["source_links"][0]["source_name"]),120)
+    def test_independent_public_lane_excludes_ads_private_urls_and_hard_noise(self):
+        from unittest.mock import patch
+        feed=replace(self.feed,min_relevance_score=.99,include_keywords=("rare keyword",),exclude_keywords=("sports",))
+        items=[
+            ("Unbiased source article","https://example.com/public","An interesting but unmatched topic"),
+            ("Advertisement: coupon","https://example.com/ad","Sponsored"),
+            ("Sport news","https://example.com/sport","Sports"),
+            ("Private query","https://example.com/private?token=secret","Unmatched"),
+        ]
+        payload=("<rss><channel>"+"".join(
+            f"<item><title>{title}</title><link>{url}</link><pubDate>Wed, 23 Dec 2026 22:30:00 GMT</pubDate><description>{desc}</description></item>"
+            for title,url,desc in items)+"</channel></rss>").encode()
+        public=[]
+        editorial,offers,stats=c.parse_with_stats(feed,payload,NOW,public)
+        self.assertEqual(editorial,[])
+        self.assertEqual(offers,[])
+        self.assertEqual(stats["filtered"],4)
+        self.assertEqual(stats["public_excluded"],2)
+        self.assertEqual(stats["public_noncanonical"],1)
+        self.assertEqual([r["url"] for r in public],["https://example.com/public"])
+        self.assertNotIn("excerpt",public[0])
+        with tempfile.TemporaryDirectory() as directory:
+            directory=Path(directory)
+            cache=directory/"cache.json";out=directory/"out.json"
+            state={"items":editorial,"public_items":public,"offers":offers}
+            info={"feed":feed.id,"status":"200","items":0,"public_items":1,**stats,"bytes":len(payload)}
+            with patch.object(c.radar,"load_config",return_value=([feed],{})), patch.object(c,"fetch",return_value=(state,info)) as fetch:
+                c.collect(directory/"unused",cache,out,NOW)
+                fetch.assert_called_once()
+            artifact=c.artifact_projection(c.read_json(out,{}))
+            self.assertEqual(artifact["candidates"],[])
+            self.assertEqual([row["url"] for row in artifact["source_links"]],["https://example.com/public"])
+            self.assertEqual(artifact["coverage"]["sources"][0]["public_fresh"],1)
+            self.assertEqual(artifact["coverage"]["sources"][0]["filtered"],4)
+            self.assertNotIn("secret",str(artifact))
+    def test_specialized_routing_preserved_before_shortlist(self):
+        feeds,_=c.radar.load_config(ROOT/"sources/feeds.json")
+        generic=c.parse(self.feed,RSS,NOW)[0][0]
+        rows=[]
+        for fid,stream in (("bambu-lab-blog","3d-printing"),("home-assistant-blog","home-lab")):
+            feed=replace(next(f for f in feeds if f.id==fid),min_relevance_score=0,include_keywords=(),exclude_keywords=())
+            public=[]
+            selected,_,_=c.parse_with_stats(feed,RSS.replace(b"example.com/a",fid.encode()+b".com/a"),NOW,public)
+            self.assertEqual(selected[0]["stream"],stream)
+            self.assertEqual(public[0]["stream"],stream)
+            self.assertEqual(c.feed_stream(feed),stream)
+            # Lowest ranking, still eligible through diversity pass.
+            rows.append(dict(selected[0],score=0))
+        many=[dict(generic,title=f"AI item {i}",stream="ai",publisher_id=f"ai-{i}",url=f"https://example.net/{i}",score=20) for i in range(30)]
+        candidates,_,_=c.shortlist(many+rows,NOW,36,3)
+        self.assertEqual({group["event"]["stream"] for group in candidates},{"ai","3d-printing","home-lab"})
+    def test_broad_technology_ai_model_release_can_reach_editor(self):
+        feeds,_=c.radar.load_config(ROOT/"sources/feeds.json")
+        for fid,positive in (("4pda-news","DeepSeek выпустила новую языковую модель"),("ixbt-news","OpenAI выпустила новый GPT")):
+            feed=next(f for f in feeds if f.id==fid)
+            self.assertLess(c.radar.relevance_score(feed,positive,"Новая модель"),feed.min_relevance_score)
+            items=[
+                (positive,"Новая модель"),
+                ("DeepSeek обсудили на конференции","Новая информация"),
+                ("Реклама: "+positive,"Партнёрский материал"),
+                ("OpenAI представила новый тариф на GPT","Коммерческая новость"),
+            ]
+            payload=("<rss><channel>"+"".join(
+                f"<item><title>{title}</title><link>https://example.com/{i}</link><pubDate>Wed, 23 Dec 2026 22:30:00 GMT</pubDate><description>{desc}</description></item>"
+                for i,(title,desc) in enumerate(items))+"</channel></rss>").encode()
+            public=[]
+            candidates,_,stats=c.parse_with_stats(feed,payload,NOW,public)
+            self.assertEqual([(r["title"],r["stream"]) for r in candidates],[(positive,"ai")])
+            self.assertEqual(stats["filtered"],3)
+            self.assertEqual(public[0]["stream"],"ai")
+            excluded=replace(feed,exclude_keywords=("модель","gpt"))
+            self.assertFalse(c.ai_release_signal(excluded,positive,"Новая модель"))
+            self.assertFalse(c.ai_release_signal(feed,"OpenAI и DeepSeek", "OpenAI выпустила модель"))
+            self.assertFalse(c.ai_release_signal(feed,"Google announced a new Pixel model","Specs"))
+            self.assertFalse(c.ai_release_signal(feed,"Google released Gemini app","App features"))
+            self.assertTrue(c.ai_release_signal(feed,"Anthropic released Claude Opus 5.6","New model"))
+            self.assertTrue(c.ai_release_signal(feed,"Google releases Gemini 3","New model"))
+    def test_source_links_cutoff_prefers_actual_timestamp_not_url(self):
+        base=c.parse(self.feed,RSS,NOW)[0][0]
+        rows=[dict(base,url=f"https://example.com/z{i:03}",published="2026-12-24T05:00:00+00:00") for i in range(150)]
+        last=dict(base,url="https://example.com/aaa",published="2026-12-24T07:59:00+00:00")
+        rows.append(last)
+        data={"checked_at":NOW.isoformat(),"lookback_hours":36,"coverage":{"configured":1,"200":1,"304":0,"failed":0,"bytes":0,"fresh":0,"groups":0,"public_fresh":151},"candidates":[],"source_groups":rows}
+        artifact=c.artifact_projection(data)
+        self.assertEqual(len(artifact["source_links"]),150)
+        self.assertEqual(artifact["source_links"][0]["url"],last["url"])
+        self.assertEqual(artifact["source_links_omitted"],1)
+        self.assertEqual(artifact["source_links_unavailable"],0)
     def test_offer_review_route_is_separate_and_narrow(self):
         feeds,_=c.radar.load_config(ROOT/"sources/feeds.json")
         feed=next(f for f in feeds if f.id=="3dnews")

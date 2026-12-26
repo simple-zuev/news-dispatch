@@ -22,21 +22,26 @@ class EditionTests(unittest.TestCase):
         self.assertEqual(ed["mode"],"pilot")
         self.assertIn("scope",ed)
         self.assertTrue(validate(json.loads((ROOT/"data/editions.json").read_text())))
-    def test_youtube_preview_is_explicit_and_media_credit_not_nested(self):
+    def test_youtube_preview_visible_lazy_and_tied_to_original(self):
         data=copy.deepcopy(self.data);ed=data["editions"][0];ed["mode"]="reviewed"
         ev=ed["events"][0];ev["kind"]="video"
-        image={"url":"edition-assets/media/astra-limits.svg","source":"https://example.com/image","alt":"Тест","credit":"Источник","width":800,"height":420}
-        ev["media"]={"video":{"url":"https://www.youtube.com/watch?v=zoafLkiEZB8","label":"Смотреть оригинал","thumbnail":image}}
+        original="https://www.youtube.com/watch?v=zoafLkiEZB8"
+        image={"url":"https://i.ytimg.com/vi/zoafLkiEZB8/hqdefault.jpg","source":original,"alt":"Тест","credit":"YouTube · Канал","width":480,"height":360}
+        ev["media"]={"video":{"url":original,"label":"Смотреть оригинал","thumbnail":image}}
         with tempfile.TemporaryDirectory() as d:
             out=Path(d);build(validate(data),out)
             for path in (out/"index.html",out/"editions/2026-12-24.html"):
-                h=path.read_text();self.assertIn('data-youtube-id="zoafLkiEZB8" hidden',h);self.assertIn('Показать превью YouTube',h)
-                self.assertIn('href="https://www.youtube.com/watch?v=zoafLkiEZB8"',h)
-                self.assertNotIn('src="https://',h);self.assertNotIn('<iframe',h)
-                self.assertNotIn('class="feed-video-cover"',h)
-                self.assertIn("frame-src 'none'",h)
-            ev["media"]["video"]["url"]="https://example.com/watch?v=zoafLkiEZB8"
-            build(validate(data),out);self.assertNotIn('data-youtube-id=',(out/"index.html").read_text())
+                h=path.read_text();self.assertIn('src="https://i.ytimg.com/vi/zoafLkiEZB8/hqdefault.jpg"',h)
+                self.assertIn('loading="lazy" decoding="async" referrerpolicy="no-referrer"',h)
+                self.assertIn(f'href="{original}"',h);self.assertNotIn('data-youtube-id=',h)
+                self.assertNotIn('<iframe',h);self.assertNotIn('<video',h);self.assertIn("frame-src 'none'",h)
+                self.assertIn('https://policies.google.com/privacy',h)
+            self.assertNotIn('/oembed',(out/"edition-assets/reader.js").read_text())
+            for field,value in (("url","https://i.ytimg.com/vi/WRONG000001/hqdefault.jpg"),("url","https://example.com/image.jpg"),("source","https://example.com/watch")):
+                bad=copy.deepcopy(data);bad["editions"][0]["events"][0]["media"]["video"]["thumbnail"][field]=value
+                with self.assertRaises(ValueError):validate(bad)
+            ev["media"]["video"].pop("thumbnail")
+            build(validate(data),out);h=(out/"index.html").read_text();self.assertNotIn('src="https://i.ytimg.com',h);self.assertIn(f'href="{original}"',h)
     def test_bad_records(self):
         for mutation in (
             lambda ed: ed["events"][0].update(date="2099-01-01"),
@@ -194,6 +199,28 @@ class EditionTests(unittest.TestCase):
                     self.assertEqual(result.count(f'data-event="{ed["date"]}-{event["id"]}"'),1)
             self.assertEqual(feed_topic({"topic":"Часы и EDC","title":"Карманный фонарь"}),"EDC и стиль")
             self.assertEqual(feed_topic({"topic":"Часы и EDC","title":"Часы года"}),"Часы")
+    def test_multi_topic_facets_and_direct_titles(self):
+        from build_editions import feed_topics, rolling_controls, rolling_card
+        eds=validate(json.loads((ROOT/"data/editions.json").read_text()))
+        items=[e for ed in eds for e in ed["events"]]
+        by_id={e["id"]:e for e in items}
+        for id,topics in {
+            "cbr-cfa-project":("Финансы","Цифровые активы"),
+            "speldosa-free-holiday":("Скидки и предложения","Музыка и DJ"),
+            "steam-winter-sale-2026-active":("Скидки и предложения","Игры"),
+            "parivas-additive-watches":("Часы","3D-печать")
+        }.items():
+            self.assertEqual(feed_topics(by_id[id]),topics)
+            self.assertIn('data-topics="'+"|".join(topics)+'"',rolling_card(by_id[id],"2026-12-26"))
+        controls=rolling_controls(items)
+        self.assertIn('data-topic="3D-печать">3D-печать <span class="chip-count">2',controls)
+        self.assertIn('data-kind="video" aria-pressed="false">Видео <span class="chip-count">6',controls)
+        self.assertNotIn('<details class="feed-topic-panel">',controls)
+        for id in ("cbr-cfa-project","nothing-iphone-duo-video"):
+            self.assertIn('<h3><a href=',rolling_card(by_id[id],"2026-12-26"))
+        for tags in (["bad"],["ИИ","ИИ"],["ИИ","Часы","Игры"],[{}],"ИИ"):
+            data=copy.deepcopy(self.data);data["editions"][0]["events"][0]["topic_tags"]=tags
+            with self.assertRaises(ValueError):validate(data)
     def test_source_links_optional_bounded_and_separate(self):
         def link(id,day="2026-12-24",publisher="Test publisher",stream="ai"):
             return {"url":f"https://example.com/{id}","source_name":publisher,"source_date":day,"title":id,"stream":stream}

@@ -113,7 +113,12 @@ def validate_media(media):
         video=media["video"]
         keys(video,["url","label"],["thumbnail","duration_seconds"])
         url(video["url"]);plain(video["label"])
-        if "thumbnail" in video: validate_image(video["thumbnail"])
+        if "thumbnail" in video:
+            thumb=video["thumbnail"];validate_image(thumb)
+            if thumb["url"].startswith("https://"):
+                vid=youtube_id(video["url"]);parsed=urlsplit(thumb["url"])
+                if not vid or parsed.netloc!="i.ytimg.com" or parsed.query or parsed.fragment or not re.fullmatch(r"/vi(?:_webp)?/"+vid+r"/(?:default|mqdefault|hqdefault|sddefault|maxresdefault)\.(?:jpg|webp)",parsed.path) or thumb["source"]!=video["url"]:
+                    raise ValueError("external video thumbnail must match verified canonical YouTube id and original source")
         if "duration_seconds" in video and (type(video["duration_seconds"]) is not int or not 1<=video["duration_seconds"]<=86400):
             raise ValueError("video duration must be verified integer seconds")
 def validate(data):
@@ -147,12 +152,15 @@ def validate(data):
         if not isinstance(events,list) or (not events)!=(ed["mode"]=="no-news"): raise ValueError("empty edition must explicitly be no-news")
         ids=set(); urls=set()
         for event in events:
-            keys(event, ["id","date","topic","title","status","what","why","sources"], ["next","media","kind"])
+            keys(event, ["id","date","topic","title","status","what","why","sources"], ["next","media","kind","topic_tags"])
             if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,79}", plain(event["id"])) or event["id"] in ids: raise ValueError("invalid or duplicate event id")
             ids.add(event["id"])
             if iso(event["date"])>dt or event["status"] not in LABELS: raise ValueError("event date/status invalid")
             for k in ("topic","title","what","why"): plain(event[k])
             if "next" in event: plain(event["next"])
+            tags=event.get("topic_tags",[])
+            if not isinstance(tags,list) or len(tags)>2 or any(not isinstance(t,str) or t not in FEED_TOPICS for t in tags) or len(set(tags))!=len(tags):
+                raise ValueError("invalid secondary topic tags")
             if "media" in event: validate_media(event["media"])
             kind=event.get("kind","news")
             if kind not in {"news","reading","video"} or (kind=="video" and "video" not in event.get("media",{})):
@@ -195,7 +203,7 @@ def page(title,body,prefix="",current=""):
     raw=' aria-current="page"' if current=="sources" else ""
     return f"""<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://i.ytimg.com; connect-src 'self' https://www.youtube.com/oembed; frame-src 'none'; object-src 'none'; base-uri 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://i.ytimg.com; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'">
 <title>{e(title)} — News Dispatch</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%224%22%20fill%3D%22%23873d32%22%2F%3E%3Ctext%20x%3D%2216%22%20y%3D%2221%22%20text-anchor%3D%22middle%22%20fill%3D%22%23fffdf9%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-weight%3D%22800%22%20font-size%3D%2215%22%3END%3C%2Ftext%3E%3C%2Fsvg%3E"><link rel="stylesheet" href="{prefix}edition-assets/reader.css">
 <script src="{prefix}edition-assets/reader.js"></script></head><body>
 <a class="skip" href="#content">К содержанию</a>
@@ -206,7 +214,7 @@ def page(title,body,prefix="",current=""):
 <label class="theme">{icon("theme")}<span class="theme-label">Тема</span><select id="theme" aria-label="Цветовая тема"><option value="system">Система</option><option value="light">Светлая</option><option value="dark">Тёмная</option></select></label>
 </nav></div></header>
 <main id="content" class="shell">{body}</main>
-<footer class="site-footer"><div class="shell"><p>Источники приведены к каждому событию. Новость, заявление источника и редакционная оценка различаются.</p></div></footer>
+<footer class="site-footer"><div class="shell"><p>Источники приведены к каждому событию. Новость, заявление источника и редакционная оценка различаются.</p><p>Миниатюры YouTube загружаются с CDN провайдера при прокрутке; провайдер получает сетевые данные запроса. <a href="https://www.youtube.com/t/terms">Условия YouTube</a> · <a href="https://policies.google.com/privacy">Конфиденциальность Google</a>. Видео открывается по ссылке, не воспроизводится в ленте.</p></div></footer>
 </body></html>"""
 def relative(value,prefix):
     return value if value.startswith("https://") else prefix+value
@@ -269,14 +277,14 @@ def duration_label(seconds):
     if seconds is None: return ""
     hours,remain=divmod(seconds,3600);minutes,secs=divmod(remain,60)
     return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
-def youtube_preview(video):
-    # Only a canonical public YouTube watch link; no provider URL is guessed
-    # or loaded by the offline renderer. The reader explicitly opts in.
-    parsed=urlsplit(video["url"])
-    params=parse_qsl(parsed.query)
+def youtube_id(url):
+    parsed=urlsplit(url);params=parse_qsl(parsed.query)
     if parsed.scheme!="https" or parsed.netloc!="www.youtube.com" or parsed.path!="/watch" or len(params)!=1 or params[0][0]!="v" or not re.fullmatch(r"[A-Za-z0-9_-]{11}",params[0][1]):
-        return ""
-    return f'<div class="external-preview" data-youtube-id="{e(params[0][1])}" hidden><button type="button" class="preview-button" data-preview-button>Показать превью YouTube</button><p class="preview-notice">По нажатию браузер обратится к YouTube за изображением, передав IP и данные запроса. Сайт не сохраняет копию. Используя превью, вы соглашаетесь с <a href="https://www.youtube.com/t/terms">условиями YouTube</a>; обработку данных описывает <a href="https://policies.google.com/privacy">политика конфиденциальности Google</a>. Видео можно открыть напрямую без превью.</p><p class="preview-status" data-preview-status role="status" aria-live="polite"></p><div data-preview-result></div></div>'
+        return None
+    return params[0][1]
+def linked_video_thumbnail(video,cover,prefix):
+    license_link=f' · <a href="{e(relative(cover["license"],prefix))}">Лицензия</a>' if "license" in cover else ""
+    return f'<figure class="media-figure feed-video-thumb" style="--media-ratio:{cover["width"]/cover["height"]:.6f}"><a class="feed-video-cover" href="{e(video["url"])}" aria-label="{e(video["label"])}"><img src="{e(relative(cover["url"],prefix))}" alt="{e(cover["alt"])}" width="{cover["width"]}" height="{cover["height"]}" loading="lazy" decoding="async" referrerpolicy="no-referrer"><span class="play-icon" aria-hidden="true">{icon("play")}</span></a><figcaption>{e(cover["credit"])} · <a href="{e(cover["source"])}">Источник изображения</a>{license_link}</figcaption></figure>'
 def video_item(ev,prefix):
     media=ev["media"];video=media["video"]
     # Prefer the verified thumbnail. If only a related editorial illustration
@@ -296,7 +304,7 @@ def video_item(ev,prefix):
     dom_id=ev["id"] if own else "video-"+ev["id"]
     cover_link=f'<a class="video-cover" href="{e(video["url"])}" aria-label="{e(video["label"])}">{visual}<span class="play-icon" aria-hidden="true">{icon("play")}</span>{badge}</a>'
     context=f'<p class="video-context">{e(ev["what"])}</p>{details(ev,include_what=True,include_title=True,include_sources=True)}' if own else f'<p class="video-context">{e(ev["title"])}</p>{details(ev,include_what=True,include_title=True,include_sources=True)}'
-    return f'<article class="video-item" {entry_attr(ev,dom_id)}>{cover_link}{youtube_preview(video)}{meta(ev)}<h3><a href="{e(video["url"])}">{e(heading)}</a></h3>{context}{credit}</article>'
+    return f'<article class="video-item" {entry_attr(ev,dom_id)}>{cover_link}{meta(ev)}<h3><a href="{e(video["url"])}">{e(heading)}</a></h3>{context}{credit}</article>'
 def edition(ed,prefix=""):
     topics=list(dict.fromkeys(filter_topic(ev["topic"]) for ev in ed["events"]))
     weekly=f'<section class="weekly"><h2>Итоги недели</h2><p>{e(ed["weekly_summary"])}</p></section>' if "weekly_summary" in ed else ""
@@ -365,6 +373,8 @@ def feed_topic(event):
     if any(w in t for w in ("культур","кино","истори","развлеч")): return "Культура"
     if any(w in t for w in ("пк","техник","технолог","желез","систем","софт","программ","платформ","гаджет","linux","windows","macos")): return "Техника и ПК"
     return "Другое"
+def feed_topics(event):
+    return tuple(dict.fromkeys((feed_topic(event), *event.get("topic_tags",[]))))
 def rolling_issues(eds):
     reviewed=[ed for ed in eds if ed["mode"] in ("reviewed","no-news")]
     if not reviewed: return []
@@ -372,31 +382,39 @@ def rolling_issues(eds):
     cutoff=anchor-timedelta(days=89)
     return [ed for ed in reviewed if cutoff<=date.fromisoformat(ed["date"])<=anchor]
 def rolling_controls(events):
-    counts={topic:sum(feed_topic(ev)==topic for ev in events) for topic in FEED_TOPICS}
+    counts={topic:sum(topic in feed_topics(ev) for ev in events) for topic in FEED_TOPICS}
     def chip(topic,label,count,active=False):
         unavailable=' disabled' if not count and topic else ''
         return f'<button type="button" aria-pressed="{str(active).lower()}" data-topic="{e(topic)}"{unavailable}>{e(label)} <span class="chip-count">{count}</span></button>'
     chips=chip("","Все темы",len(events),True)+"".join(chip(t,t,counts[t]) for t in FEED_TOPICS)
     kinds=(("","Все форматы"),("news","Новости"),("reading","Почитать"),("video","Видео"))
-    kind_buttons="".join(f'<button type="button" data-kind="{k}" aria-pressed="{str(not k).lower()}">{label}</button>' for k,label in kinds)
-    return f'<div class="feed-controls" data-controls hidden><div class="feed-tools"><div class="kind-filters" role="group" aria-label="Формат">{kind_buttons}</div><label class="search">{icon("search")}<span class="search-label">Поиск</span><input type="search" placeholder="Поиск по ленте…" aria-label="Поиск по ленте" autocomplete="off"></label></div><details class="feed-topic-panel"><summary>Темы · {len(FEED_TOPICS)} <span class="topic-current" data-topic-current>Все темы</span></summary><div class="feed-topics" role="group" aria-label="Темы ленты">{chips}</div></details><div class="filter-status"><p class="result-count" data-result-count aria-live="polite"></p><button class="reset-filter" type="button" data-reset hidden>Сбросить фильтры</button></div></div>'
+    def kind_count(k):
+        return sum(not k or ev.get("kind","news")==k or (k=="video" and "video" in ev.get("media",{})) for ev in events)
+    kind_buttons="".join(f'<button type="button" data-kind="{k}" aria-pressed="{str(not k).lower()}">{label} <span class="chip-count">{kind_count(k)}</span></button>' for k,label in kinds)
+    return f'<div class="feed-controls" data-controls hidden><div class="feed-tools"><div class="kind-filters" role="group" aria-label="Формат">{kind_buttons}</div><label class="search">{icon("search")}<span class="search-label">Поиск</span><input type="search" placeholder="Поиск по ленте…" aria-label="Поиск по ленте" autocomplete="off"></label></div><div class="feed-topic-panel"><div class="feed-topic-heading"><span>Темы</span><span class="topic-current" data-topic-current>Все темы</span></div><div class="feed-topics" role="group" aria-label="Темы ленты">{chips}</div></div><div class="filter-status"><p class="result-count" data-result-count aria-live="polite"></p><button class="reset-filter" type="button" data-reset hidden>Сбросить фильтры</button></div></div>'
 def rolling_card(ev,issue_date):
     k=ev.get("kind","news")
     uid=f'{issue_date}-{ev["id"]}'
     has_video=" data-has-video" if "video" in ev.get("media",{}) else ""
-    attr=f'id="{e(uid)}" data-searchable data-event="{e(uid)}" data-topic="{e(feed_topic(ev))}" data-kind="{k}"{has_video}'
+    attr=f'id="{e(uid)}" data-searchable data-event="{e(uid)}" data-topic="{e(feed_topic(ev))}" data-kind="{k}" data-topics="{e("|".join(feed_topics(ev)))}"{has_video}'
     fmt={"news":"Новость","reading":"Почитать","video":"Видео"}[k]
     media=ev.get("media",{})
-    preview=event_visual(ev,"")
     video=media.get("video")
+    cover=video.get("thumbnail") if video else None
+    video_image=cover or (media.get("image") if k=="video" else None)
+    # Keep one prominent visual for video cards; related editorial illustration
+    # remains accessible in details if an actual thumbnail replaces it.
+    preview="" if k=="video" and video_image else event_visual(ev,"")
     if video:
-        cover=video.get("thumbnail")
-        if cover:
-            preview+=figure(cover,"")
+        if video_image:
+            preview+=linked_video_thumbnail(video,video_image,"")
         duration=duration_label(video.get("duration_seconds"))
         preview+=f'<a class="feed-video-link" href="{e(video["url"])}">{icon("play")}{e(video["label"])}{(" · "+e(duration)) if duration else ""}</a>'
-        preview+=youtube_preview(video)
-    return f'<article class="feed-card" {attr}><p class="feed-format">{fmt}</p>{meta(ev)}<h3>{e(ev["title"])}</h3>{preview}<p class="feed-deck">{e(ev["what"])}</p>{details(ev)}{sources(ev)}</article>'
+    title=e(ev["title"])
+    title_url=video["url"] if k=="video" and video else ev["sources"][0]["url"] if len(ev["sources"])==1 else None
+    if title_url:
+        title=f'<a href="{e(title_url)}">{title}</a>'
+    return f'<article class="feed-card" {attr}><p class="feed-format">{fmt}</p>{meta(ev)}<h3>{title}</h3>{preview}<p class="feed-deck">{e(ev["what"])}</p>{details(ev,include_image=bool(k=="video" and cover and media.get("image")))}{sources(ev)}</article>'
 def rolling_feed(eds):
     issues=rolling_issues(eds)
     # Pilot-only builds remain truthful locally and are refused by --publish.
@@ -404,7 +422,7 @@ def rolling_feed(eds):
     all_events=[ev for ed in issues for ev in ed["events"]]
     latest=issues[0]["date"]; oldest=issues[-1]["date"]
     scope=f'С {date_label(oldest)} · окно до 90 дней наполняется по мере публикаций.'
-    out=[f'<section class="feed-heading"><h1>Лента новостей</h1><p class="eyebrow">Последний выпуск: {time_tag(latest)}</p><p class="feed-scope">{e(scope)} <a href="dispatches.html">Исторический архив отдельно</a>.</p><details class="coverage"><summary>Как формируется лента</summary><p>Из публичных источников отбираются значимые события с проверкой дат и первоисточников; лента не является полным зеркалом RSS. Числа рядом с темами показывают опубликованные материалы за доступный период.</p></details></section>',rolling_controls(all_events)]
+    out=[f'<section class="feed-heading"><h1>Лента новостей</h1><p class="eyebrow">Последний выпуск: {time_tag(latest)}</p><p class="feed-scope">{e(scope)} <a href="dispatches.html">Исторический архив отдельно</a>.</p><details class="coverage"><summary>Как формируется лента</summary><p>Из публичных источников отбираются значимые события с проверкой дат и первоисточников; лента не является полным зеркалом RSS. Числа рядом с темами и форматами учитывают остальные выбранные фильтры. Один материал может относиться к нескольким темам.</p></details></section>',rolling_controls(all_events)]
     for ed in issues:
         dt=ed["date"]
         weekly=f'<section class="weekly"><h2>Итоги недели</h2><p>{e(ed["weekly_summary"])}</p></section>' if "weekly_summary" in ed else ""
@@ -439,7 +457,7 @@ def source_feed(eds):
         return f'<button type="button" aria-pressed="{str(active).lower()}" data-topic="{e(topic)}"{unavailable}>{e(label)} <span class="chip-count">{count}</span></button>'
     chips=chip("","Все темы",len(rows),True)+"".join(chip(t,t,counts[t]) for t in FEED_TOPICS)
     opts='<option value="">Все источники</option>'+''.join(f'<option value="{e(x)}">{e(x)}</option>' for x in domains)
-    controls=f'<div class="feed-controls" data-controls hidden><div class="feed-tools"><label class="source-select-label">Источник <select data-source-select aria-label="Источник">{opts}</select></label><label class="search">{icon("search")}<span class="search-label">Поиск</span><input type="search" placeholder="Поиск по источникам…" aria-label="Поиск по источникам" autocomplete="off"></label></div><details class="feed-topic-panel"><summary>Темы · {len(FEED_TOPICS)} <span class="topic-current" data-topic-current>Все темы</span></summary><div class="feed-topics" role="group" aria-label="Темы источников">{chips}</div></details><div class="filter-status"><p class="result-count" data-result-count aria-live="polite"></p><button class="reset-filter" type="button" data-reset hidden>Сбросить фильтры</button></div></div>'
+    controls=f'<div class="feed-controls" data-controls hidden><div class="feed-tools"><label class="source-select-label">Источник <select data-source-select aria-label="Источник">{opts}</select></label><label class="search">{icon("search")}<span class="search-label">Поиск</span><input type="search" placeholder="Поиск по источникам…" aria-label="Поиск по источникам" autocomplete="off"></label></div><div class="feed-topic-panel"><div class="feed-topic-heading"><span>Темы</span><span class="topic-current" data-topic-current>Все темы</span></div><div class="feed-topics" role="group" aria-label="Темы источников">{chips}</div></div><div class="filter-status"><p class="result-count" data-result-count aria-live="polite"></p><button class="reset-filter" type="button" data-reset hidden>Сбросить фильтры</button></div></div>'
     out=[heading,controls]
     for day,links in grouped:
         cards=[]
