@@ -122,11 +122,27 @@ def validate(data):
     if not isinstance(eds,list) or not eds: raise ValueError("editions required")
     dates=set()
     for ed in eds:
-        keys(ed, ["date","mode","scope","events"], ["weekly_summary"])
+        keys(ed, ["date","mode","scope","events"], ["weekly_summary","source_links"])
         dt=iso(ed["date"]); plain(ed["scope"])
         if dt in dates or ed["mode"] not in MODES: raise ValueError("duplicate issue or invalid mode")
         dates.add(dt)
         if "weekly_summary" in ed: plain(ed["weekly_summary"])
+        # Source links are a bounded discovery index, never reviewed assertions.
+        source_links=ed.get("source_links",[])
+        if not isinstance(source_links,list) or len(source_links)>150:
+            raise ValueError("invalid bounded source links")
+        source_urls=set()
+        for link in source_links:
+            keys(link,["url","source_name","source_date","title","stream"])
+            canonical=url(link["url"])
+            if canonical in source_urls or iso(link["source_date"])>dt:
+                raise ValueError("duplicate or future source link")
+            source_urls.add(canonical)
+            if link["stream"] not in SOURCE_STREAM_TOPICS:
+                raise ValueError("unknown source stream")
+            plain(link["source_name"]);plain(link["title"])
+            if len(link["source_name"])>120 or len(link["title"])>240:
+                raise ValueError("source link metadata exceeds bounds")
         events=ed["events"]
         if not isinstance(events,list) or (not events)!=(ed["mode"]=="no-news"): raise ValueError("empty edition must explicitly be no-news")
         ids=set(); urls=set()
@@ -176,6 +192,7 @@ def time_tag(value):
 def page(title,body,prefix="",current=""):
     home=' aria-current="page"' if current=="home" else ""
     archive=' aria-current="page"' if current=="archive" else ""
+    raw=' aria-current="page"' if current=="sources" else ""
     return f"""<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://i.ytimg.com; connect-src 'self' https://www.youtube.com/oembed; frame-src 'none'; object-src 'none'; base-uri 'self'">
@@ -185,7 +202,7 @@ def page(title,body,prefix="",current=""):
 <header class="masthead"><div class="shell masthead-inner">
 <a class="brand" href="{prefix}index.html"><span class="brand-mark" aria-hidden="true">ND</span>News Dispatch</a>
 <nav class="navigation" aria-label="Навигация">
-<a href="{prefix}index.html"{home}>{icon("news")}Лента</a><a href="{prefix}dispatches.html"{archive}>{icon("archive")}Архив</a>
+<a href="{prefix}index.html"{home}>{icon("news")}Лента</a><a href="{prefix}sources/index.html"{raw} aria-label="Из источников">Источники</a><a href="{prefix}dispatches.html"{archive}>{icon("archive")}Архив</a>
 <label class="theme">{icon("theme")}<span class="theme-label">Тема</span><select id="theme" aria-label="Цветовая тема"><option value="system">Система</option><option value="light">Светлая</option><option value="dark">Тёмная</option></select></label>
 </nav></div></header>
 <main id="content" class="shell">{body}</main>
@@ -313,6 +330,16 @@ FEED_TOPICS = (
     "Музыка и DJ", "Наука", "Игры", "Культура", "Путешествия",
     "Здоровье", "Скидки и предложения", "Другое",
 )
+SOURCE_STREAM_TOPICS = {
+    "finance":"Финансы", "crypto-finance":"Цифровые активы",
+    "ai":"ИИ", "tech-hardware-software":"Техника и ПК",
+    "gear-style-edc":"EDC и стиль","watches":"Часы",
+    "design-living":"Дизайн и быт","moscow-city":"Москва",
+    "dj-audio-creative":"Музыка и DJ","science-discovery":"Наука",
+    "gaming":"Игры","culture":"Культура","travel-outdoors":"Путешествия",
+    "health-science":"Здоровье","general":"Другое",
+    "3d-printing":"3D-печать","home-lab":"Домашние системы",
+}
 def feed_topic(event):
     topic=event["topic"]
     t=topic.casefold()
@@ -389,6 +416,39 @@ def rolling_feed(eds):
         out.append(f'<section class="feed-day" data-feed-day{flag}><div class="feed-day-head"><h2>{time_tag(dt)}</h2><a href="editions/{e(dt)}.html">Весь выпуск · {len(ed["events"])}</a></div><details class="coverage"><summary>Охват выпуска</summary><p>{e(ed["scope"])}</p></details>{weekly}{body}</section>')
     out.append('<p class="empty" data-empty hidden>По этому запросу событий не найдено.</p>')
     return "".join(out)
+def source_feed(eds):
+    issues=rolling_issues(eds)
+    # Repeat sightings on adjacent editorial days are displayed once, using
+    # the latest issue's provenance; the original publication date is retained.
+    seen=set(); grouped=[]
+    for ed in issues:
+        links=[]
+        for row in ed.get("source_links",[]):
+            if row["url"] in seen: continue
+            seen.add(row["url"]); links.append(row)
+        if links: grouped.append((ed["date"],links))
+    rows=[row for _,links in grouped for row in links]
+    desc='<p class="feed-scope">Заголовки, даты и прямые ссылки публичных источников, собранные за окно последних 90 дней. Это не проверенные редакцией утверждения и не зеркальная копия статей. <a href="../index.html">Перейти к редакционной ленте</a>.</p>'
+    heading='<section class="feed-heading"><h1>Из источников</h1>'+desc+'</section>'
+    if not rows:
+        return heading+'<p class="empty">Широкая лента ещё не наполнена. Ссылки появятся после следующего сбора с новым форматом; предыдущие выпуски не восстановлены задним числом.</p>'
+    domains=sorted({row["source_name"] for row in rows},key=str.casefold)
+    counts={topic:sum(SOURCE_STREAM_TOPICS[row["stream"]]==topic for row in rows) for topic in FEED_TOPICS}
+    def chip(topic,label,count,active=False):
+        unavailable=' disabled' if not count and topic else ''
+        return f'<button type="button" aria-pressed="{str(active).lower()}" data-topic="{e(topic)}"{unavailable}>{e(label)} <span class="chip-count">{count}</span></button>'
+    chips=chip("","Все темы",len(rows),True)+"".join(chip(t,t,counts[t]) for t in FEED_TOPICS)
+    opts='<option value="">Все источники</option>'+''.join(f'<option value="{e(x)}">{e(x)}</option>' for x in domains)
+    controls=f'<div class="feed-controls" data-controls hidden><div class="feed-tools"><label class="source-select-label">Источник <select data-source-select aria-label="Источник">{opts}</select></label><label class="search">{icon("search")}<span class="search-label">Поиск</span><input type="search" placeholder="Поиск по источникам…" aria-label="Поиск по источникам" autocomplete="off"></label></div><details class="feed-topic-panel"><summary>Темы · {len(FEED_TOPICS)} <span class="topic-current" data-topic-current>Все темы</span></summary><div class="feed-topics" role="group" aria-label="Темы источников">{chips}</div></details><div class="filter-status"><p class="result-count" data-result-count aria-live="polite"></p><button class="reset-filter" type="button" data-reset hidden>Сбросить фильтры</button></div></div>'
+    out=[heading,controls]
+    for day,links in grouped:
+        cards=[]
+        for row in sorted(links,key=lambda x:(x["source_date"],x["title"]),reverse=True):
+            tag=SOURCE_STREAM_TOPICS[row["stream"]]
+            cards.append(f'<article class="source-card" data-searchable data-source="{e(row["source_name"])}" data-topic="{e(tag)}"><p class="card-meta"><span class="topic">{e(tag)}</span>{e(row["source_name"])} {time_tag(row["source_date"])}</p><h3><a href="{e(row["url"])}">{e(row["title"])} {icon("external")}</a></h3></article>')
+        out.append(f'<section class="feed-day" data-feed-day><div class="feed-day-head"><h2>Сбор {time_tag(day)}</h2><span>{len(links)} ссылок</span></div><div class="source-grid">{"".join(cards)}</div></section>')
+    out.append('<p class="empty" data-empty hidden>По этому запросу ссылок не найдено.</p>')
+    return "".join(out)
 def copy_assets(eds,out):
     dst=out/"edition-assets";dst.mkdir(exist_ok=True)
     for name in ("reader.css","reader.js"):
@@ -427,9 +487,11 @@ def build(eds,out):
         oldlinks.append(f'<li class="archive-item" data-searchable>{time_tag(dis.date)}<a href="dispatches/{e(name)}">{e(dis.title)}</a></li>')
     archive='<section class="secondary"><h1 class="page-heading">Архив выпусков</h1>'+controls([],archive=True)+'<section class="archive-section"><h2>Новый формат</h2><ul class="archive-list">'+ "".join(newlinks)+'</ul></section><section class="archive-section"><h2>Исторические публикации</h2><p class="archive-warning">До 30.10.2026. Сохранены опубликованные материалы без повторного сбора старых лент. Это исторические материалы; их редакционная перепроверка не проведена, возможны смысловые ошибки.</p><ul class="archive-list">'+"".join(oldlinks)+'</ul></section><p class="empty" data-empty hidden>По этому запросу выпусков не найдено.</p></section>'
     (out/"dispatches.html").write_text(page("Архив",archive,current="archive"),encoding="utf-8")
-    for route,target in [("today.html","index.html"),("news/index.html","../index.html"),("digests/index.html","../dispatches.html"),("sources/index.html","../index.html")]:
+    for route,target in [("today.html","index.html"),("news/index.html","../index.html"),("digests/index.html","../dispatches.html")]:
         p=out/route;p.parent.mkdir(exist_ok=True)
         p.write_text(page("Раздел перенесён",f'<section class="secondary"><h1 class="page-heading">Раздел перенесён</h1><p><a href="{target}">Перейти к выпуску или архиву</a></p></section>',"../" if "/" in route else ""),encoding="utf-8")
+    (out/"sources").mkdir(exist_ok=True)
+    (out/"sources"/"index.html").write_text(page("Из источников",source_feed(eds),"../",current="sources"),encoding="utf-8")
     print(f"Built {len(eds)} editions, {len(oldlinks)} historical published dispatches")
 def main():
     parser=argparse.ArgumentParser()

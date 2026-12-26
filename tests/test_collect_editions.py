@@ -82,6 +82,53 @@ class Tests(unittest.TestCase):
         self.assertNotIn("DO NOT COPY",str(artifact))
         self.assertNotIn("token=secret",str(artifact))
         self.assertNotIn("not exported",str(artifact))
+    def test_broad_source_links_are_not_editorial_shortlist(self):
+        rows,_=c.parse(self.feed,RSS,NOW);item=rows[0]
+        many=[dict(item,title=f"Separate topic {i}",url=f"https://example.com/{i:03}",publisher_id="one") for i in range(146)]
+        fresh,groups=c.group_fresh(many+[many[0]],NOW,36)
+        selected=c.select_groups(groups,25)
+        self.assertEqual((len(fresh),len(groups),len(selected)),(147,146,3))
+        data={"checked_at":NOW.isoformat(),"lookback_hours":36,"coverage":{"configured":1,"200":1,"304":0,"failed":0,"bytes":0,"fresh":147,"groups":146,"sources":[]},"candidates":selected,"source_groups":c.groups_to_records(groups)}
+        artifact=c.artifact_projection(data)
+        self.assertEqual(len(artifact["source_links"]),146)
+        self.assertEqual(len(artifact["candidates"]),3)
+        self.assertEqual(set(artifact["source_links"][0]),{"title","url","source_name","source_date","stream"})
+        self.assertEqual(artifact["source_links"][0]["source_date"],"2026-12-23")
+        self.assertEqual(artifact["source_links"],c.artifact_projection(dict(data,source_groups=list(reversed(data["source_groups"]))))["source_links"])
+        expanded=many+[dict(item,title=f"extra {i}",url=f"https://example.com/extra{i}") for i in range(10)]
+        broad=c.artifact_projection(dict(data,source_groups=expanded))
+        self.assertEqual((len(broad["source_links"]),broad["source_links_eligible"],broad["source_links_omitted"]),(150,156,6))
+    def test_source_link_public_projection_and_coverage(self):
+        rows,_=c.parse(self.feed,RSS,NOW);item=rows[0]
+        bad=dict(item,url="https://example.com?token=secret",private_context="secret")
+        coverage={"configured":2,"200":1,"304":0,"failed":1,"bytes":100,"fresh":1,"groups":1,"groups_by_stream":{item["stream"]:1},"sources":[{"feed":"published","stream":item["stream"],"status":"200","items":2,"fresh":1,"filtered":4,"private":"secret"},{"feed":"failed","stream":item["stream"],"status":"failed","error":"private secret"}]}
+        artifact=c.artifact_projection({"checked_at":NOW.isoformat(),"lookback_hours":36,"coverage":coverage,"candidates":[],"source_groups":[item,bad,item]})
+        self.assertEqual(len(artifact["source_links"]),1)
+        self.assertNotIn("secret",str(artifact))
+        self.assertEqual(artifact["coverage"]["sources"][1]["filtered"],None)
+        self.assertEqual(artifact["coverage"]["streams"][item["stream"]]["filtered"],4)
+        self.assertEqual(artifact["coverage"]["streams"][item["stream"]]["failed"],1)
+        specific=dict(item,feed_id="bambu-lab-blog",source_name="B"*160)
+        a=c.artifact_projection({"checked_at":NOW.isoformat(),"lookback_hours":36,"coverage":coverage,"candidates":[],"source_groups":[specific]})
+        self.assertEqual(a["source_links"][0]["stream"],"3d-printing")
+        self.assertEqual(len(a["source_links"][0]["source_name"]),120)
+    def test_offer_review_route_is_separate_and_narrow(self):
+        feeds,_=c.radar.load_config(ROOT/"sources/feeds.json")
+        feed=next(f for f in feeds if f.id=="3dnews")
+        items=[
+            ("Распродажа ноутбука: скидка 20%","https://3dnews.ru/news/123","Срок уточнить"),
+            ("Реклама: скидка 50%","https://3dnews.ru/news/124","Партнёрский материал"),
+            ("Распродажа: скидка 30%","https://example.com/redirect","Affiliate"),
+            ("Распродажа ноутбука","https://3dnews.ru/news/125","Не указана скидка"),
+            ("Скидка 20%","https://3dnews.ru/news/126?token=secret","Срок уточнить"),
+        ]
+        payload=("<rss><channel>"+"".join(f"<item><title>{title}</title><link>{url}</link><pubDate>Wed, 23 Dec 2026 22:30:00 GMT</pubDate><description>{desc}</description></item>" for title,url,desc in items)+"</channel></rss>").encode()
+        news,offers,stats=c.parse_with_stats(feed,payload,NOW)
+        self.assertEqual(news,[])
+        self.assertEqual(stats["filtered"],5)
+        self.assertEqual([o["url"] for o in offers],["https://3dnews.ru/news/123"])
+        self.assertEqual(offers[0]["stream"],"deals")
+        self.assertFalse(c.offer_review_signal(replace(feed,id="other"),items[0][0],items[0][2],items[0][1]))
     def test_windows_1251_and_ad_filter(self):
         feeds,_=c.radar.load_config(ROOT/"sources/feeds.json")
         feed=next(f for f in feeds if f.id=="4pda-news")
