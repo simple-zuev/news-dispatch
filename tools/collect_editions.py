@@ -52,8 +52,8 @@ def canonical(url):
 # handset/component-centric inclusion terms. A provider name alone is not
 # sufficient: require a specific release action close to model terminology.
 AI_PROVIDER=re.compile(r"\b(?:openai|deepseek|anthropic|gemini|claude|qwen|moonshot|kimi|minimax|mistral|xai|grok|llama|zhipu|glm)\b",re.I)
-AI_RELEASE_ACTION=r"(?:выпустил\w*|представил\w*|анонсировал\w*|запустил\w*|релиз\w*|released?|launch(?:ed|es)?|announc(?:ed|es)|introduc(?:ed|es))"
-AI_MODEL_TERM=r"(?:модел\w*|llms?|large language models?|(?:ai|language|reasoning) models?|gpt|(?:gemini|claude|qwen|kimi|glm|grok|llama)[ -]*(?:v?\\d+|opus|sonnet|haiku))"
+AI_RELEASE_ACTION=r"(?:выпустил\w*|представил\w*|анонсировал\w*|запустил\w*|релиз\w*|releas(?:e|ed|es)|launch(?:ed|es)?|announc(?:ed|es)|introduc(?:ed|es))"
+AI_MODEL_TERM=r"(?:модел\w*|llms?|large language models?|(?:ai|language|reasoning) models?|gpt|(?:gemini|claude|qwen|kimi|glm|grok|llama)[ -]*(?:v?\d+|opus|sonnet|haiku))"
 AI_MODEL_RELEASE=re.compile(r"\b(?:"+AI_RELEASE_ACTION+r"\b.{0,60}\b"+AI_MODEL_TERM+r"|"+AI_MODEL_TERM+r"\b.{0,60}\b"+AI_RELEASE_ACTION+r")\b",re.I)
 AI_COMMERCIAL_ONLY=re.compile(r"\b(?:тариф\w*|подписк\w*|pricing|subscription\w*)\b",re.I)
 def ai_release_signal(feed,title,summary):

@@ -209,6 +209,7 @@ class Tests(unittest.TestCase):
             self.assertFalse(c.ai_release_signal(feed,"Google announced a new Pixel model","Specs"))
             self.assertFalse(c.ai_release_signal(feed,"Google released Gemini app","App features"))
             self.assertTrue(c.ai_release_signal(feed,"Anthropic released Claude Opus 5.6","New model"))
+            self.assertTrue(c.ai_release_signal(feed,"Google releases Gemini 3","New model"))
     def test_source_links_cutoff_prefers_actual_timestamp_not_url(self):
         base=c.parse(self.feed,RSS,NOW)[0][0]
         rows=[dict(base,url=f"https://example.com/z{i:03}",published="2026-12-24T05:00:00+00:00") for i in range(150)]
