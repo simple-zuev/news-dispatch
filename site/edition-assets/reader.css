@@ -196,7 +196,6 @@ body{line-height:1.6}
 .feed-format{font-size:12px;font-weight:750;color:var(--accent)}
 .feed-deck{font-size:16px;line-height:1.55}
 .feed-card .media-figure{--media-max:210px}
-.feed-video-cover{display:block;color:inherit;text-decoration:none}
 .feed-video-link{display:inline-flex;align-items:center;gap:6px;font-weight:650;min-height:32px}
 @media(max-width:850px){.feed-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.feed-heading{padding:12px 0 8px}.feed-controls{gap:7px}.feed-tools{gap:7px}.feed-topics button,.kind-filters button{min-height:36px;font-size:12px;padding-inline:8px}.feed-topics{gap:4px}.feed-card{padding:13px;gap:6px}.feed-day{margin-block:8px 22px}.feed-day-head{padding-block:8px 4px}}
@@ -223,3 +222,5 @@ body{line-height:1.6}
 .feed-day .coverage summary{min-height:22px;padding:0}
 .feed-grid{margin-top:4px}
 }
+
+.external-preview{display:grid;gap:6px;min-width:0;margin-block:6px}.external-preview[hidden]{display:none}.preview-button{justify-self:start;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-weight:650;cursor:pointer}.preview-button:disabled{cursor:default;color:var(--muted)}.preview-notice,.preview-status{font-size:.875rem;line-height:1.4;color:var(--muted);overflow-wrap:anywhere}.preview-status:empty{display:none}.external-preview figure{margin:0}.external-preview img{display:block;width:100%;height:auto;max-height:300px;object-fit:contain;background:var(--surface);border-radius:8px}.external-preview figcaption{font-size:.875rem;color:var(--muted);overflow-wrap:anywhere}
