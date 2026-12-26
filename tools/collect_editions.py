@@ -119,7 +119,7 @@ def fetch(feed,prior,now,timeout=8):
                     state={"url":feed.url,"fingerprint":fingerprint,"etag":response.headers.get("ETag"),"last_modified":response.headers.get("Last-Modified"),"items":rows,"public_items":public_rows,"offers":offers,**stats}
                     return state,{"feed":feed.id,"status":"200","items":len(rows),"public_items":len(public_rows),"offer_signals":len(offers),**stats,"bytes":len(body)}
             except urllib.error.HTTPError as error:
-                if error.code==304 and "items" in prior:
+                if error.code==304 and prior.get("url")==feed.url and prior.get("fingerprint")==fingerprint and "items" in prior and "public_items" in prior:
                     error.close()
                     return prior,{"feed":feed.id,"status":"304","items":len(prior["items"]),"public_items":len(prior.get("public_items",[])),"offer_signals":len(prior.get("offers",[])),**{k:prior.get(k,0) for k in ("undated","filtered","invalid","future","public_excluded","public_noncanonical")},"bytes":0}
                 raise

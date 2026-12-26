@@ -39,6 +39,24 @@ class Tests(unittest.TestCase):
                 self.assertEqual(c.shortlist(state["items"],NOW+timedelta(days=3),36,25)[0],[])
                 self.assertEqual(c.shortlist(state["items"],NOW,36,25,seen={"https://example.com/a?id=1":"2026-12-23"})[0],[])
             finally: server.shutdown();t.join()
+    def test_304_requires_matching_complete_public_cache(self):
+        with ThreadingHTTPServer(("127.0.0.1",0),Handler) as server:
+            t=threading.Thread(target=server.serve_forever,daemon=True);t.start()
+            try:
+                feed=replace(self.feed,url=f"http://127.0.0.1:{server.server_port}/feed")
+                state,first=c.fetch(feed,{},NOW)
+                self.assertEqual(first["status"],"200")
+                self.assertIn("public_items",state)
+                corrupted=dict(state)
+                corrupted.pop("public_items")
+                _,second=c.fetch(feed,corrupted,NOW)
+                self.assertEqual(second["status"],"failed")
+                # An obsolete schema must not use validators or infer an empty lane.
+                obsolete=dict(corrupted,fingerprint="obsolete")
+                new,third=c.fetch(feed,obsolete,NOW)
+                self.assertEqual(third["status"],"200")
+                self.assertEqual(new["public_items"],state["public_items"])
+            finally: server.shutdown();t.join()
     def test_url_event_groups(self):
         rows,_=c.parse(self.feed,RSS,NOW)
         item=rows[0]; same=dict(item); same["url"]="https://example.net/same";same["publisher_id"]="other";same["feed_id"]="other"
