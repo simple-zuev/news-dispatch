@@ -76,6 +76,9 @@ class EditionTests(unittest.TestCase):
             media_block=feed.split('<div class="feed-media">',1)[1].split('</div>',1)[0]
             self.assertNotIn('class="feed-video-link"',media_block)
             self.assertIn(f'class="feed-video-link" href="{original}"',feed)
+            self.assertLess(feed.index('class="feed-video-link"'),feed.index("Тестовый факт."))
+            self.assertEqual(feed.count(f'href="{original}"'),1)
+            self.assertEqual(feed.count("YouTube · Канал"),1)
             self.assertIn("2:00",feed)
             daily=(out/"editions/2026-12-24.html").read_text()
             self.assertEqual(daily.count('<img '),1)

@@ -442,7 +442,7 @@ def video_item(ev,prefix):
     badge=f'<span class="video-duration" aria-label="Длительность {e(duration)}">{e(duration)}</span>' if duration else ""
     heading=ev["title"] if own else video["label"]
     publisher=video_source_name(ev,video)
-    if publisher: credit+=f'<p class="video-credit">{e(publisher)}</p>' if publisher not in credit else ""
+    if publisher and not (cover and cover["source"]==video["url"]): credit+=f'<p class="video-credit">{e(publisher)}</p>'
     dom_id=ev["id"] if own else "video-"+ev["id"]
     supplemental=own and ("visual" in media or bool(cover and media.get("image") and cover["url"]!=media["image"]["url"]))
     context=f'<p class="video-context">{e(ev["what"])}</p>{value_paragraph(ev,"detail-context")}{details(ev,include_image=supplemental,prefix=prefix,include_why=False)}' if own else f'<p class="video-context">{e(ev["title"])}</p>'
@@ -564,13 +564,13 @@ def rolling_card(ev,issue_date):
         duration=duration_label(video.get("duration_seconds"))
         publisher=video_source_name(ev,video)
         # Keep the destination accessible even when compact mode hides imagery.
-        video_link=f'<a class="feed-video-link" href="{e(video["url"])}">{icon("play")}{e(video["label"])}{(" · "+e(duration)) if duration else ""}{(" · "+e(publisher)) if publisher else ""}</a>'
+        video_link=f'<a class="feed-video-link" href="{e(video["url"])}">{icon("play")}{e(video["label"])}{(" · "+e(duration)) if duration else ""}{(" · "+e(publisher)) if publisher and not (video_image and video_image["source"]==video["url"]) else ""}</a>'
     title=e(ev["title"])
     why=value_paragraph(ev,"feed-why")
     secondary_photo=bool(cover and photo and cover["url"]!=photo["url"])
     more=details(ev,include_image=secondary_photo,include_why=False) if ev.get("next") or secondary_photo else ""
     refs=sources(ev,exclude={video["url"]} if video else ())
-    return f'<article class="feed-card" {attr}>{card_meta}<h3>{title}</h3>{media_top}<p class="feed-deck">{e(ev["what"])}</p>{why}{diagram}{more}{video_link}{refs}</article>'
+    return f'<article class="feed-card" {attr}>{card_meta}<h3>{title}</h3>{media_top}{video_link}<p class="feed-deck">{e(ev["what"])}</p>{why}{diagram}{more}{refs}</article>'
 # Index is metadata only; per-day files hold trusted renderer output. The live
 # page initially contains a fixed number of cards, not the entire 90-day DOM.
 FEED_PAGE_SIZE=12
