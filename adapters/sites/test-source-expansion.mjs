@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const src=await readFile(new URL('./runtime.js',import.meta.url),'utf8');
+assert.match(src,/function approvedSourceExpansion\(/,"same-date source extension must have an explicit narrow gate");
+const {approvedSourceExpansion}=await import('data:text/javascript;base64,'+Buffer.from(src+'\nexport {approvedSourceExpansion};').toString('base64'));
+const original='f6c3a38bd0b31021a64d39859b04bca8724faa057959dd6de1e6f5c1688f9b23';
+const expanded='fd9bb902ae1bffa88132d289a9d6e889c8e069b7566a4ee0b50a9ddd7b07d965';
+const prev={date:'2026-12-28',archive:original}, next={date:'2026-12-28',archive:expanded};
+assert.equal(approvedSourceExpansion(prev,next),true);
+assert.equal(approvedSourceExpansion(prev,{...next,archive:'a'.repeat(64)}),false);
+assert.equal(approvedSourceExpansion({...prev,date:'2026-12-27'},next),false);
+assert.equal(approvedSourceExpansion(prev,{...next,date:'2026-12-29'}),false);
+assert.equal(approvedSourceExpansion(next,prev),false);
+assert.equal(approvedSourceExpansion(next,next),false);
+assert.equal(approvedSourceExpansion(prev,{...next,presentation_only:true}),false);
+console.log('PASS one exact owner-approved expansion; no general same-date mutation');

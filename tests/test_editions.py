@@ -43,6 +43,60 @@ class EditionTests(unittest.TestCase):
                 with self.assertRaises(ValueError):validate(bad)
             ev["media"]["video"].pop("thumbnail")
             build(validate(data),out);h=(out/"index.html").read_text();self.assertNotIn('src="https://i.ytimg.com',h);self.assertIn(f'href="{original}"',h)
+    def test_photographs_precede_text_in_feed_and_daily_articles(self):
+        data=copy.deepcopy(self.data);ed=data["editions"][0];ed["mode"]="reviewed"
+        image={"url":"edition-assets/media/gaia.webp","source":"https://example.com/image","alt":"Тест","credit":"Источник","width":800,"height":420}
+        for kind,name in (("news","fixture"),("news","brief"),("reading","reading")):
+            item=copy.deepcopy(ed["events"][0])
+            item.update(id=name,kind=kind,sources=[{"name":"Fixture","url":f"https://example.com/{name}"}],media={"image":image})
+            if name=="fixture": ed["events"][0]=item
+            else: ed["events"].append(item)
+        with tempfile.TemporaryDirectory() as d:
+            out=Path(d);build(validate(data),out)
+            for path,prefix in ((out/"index.html","2026-12-24-"),(out/"editions/2026-12-24.html","")):
+                h=path.read_text()
+                for name in ("fixture","brief","reading"):
+                    card=h.split(f'id="{prefix}{name}"',1)[1].split('</article>',1)[0]
+                    self.assertLess(card.index('<img '),card.index("Тестовый факт."))
+                    self.assertEqual(card.count('<img '),1)
+                    self.assertEqual(card.count("Источник изображения"),1)
+                    self.assertNotIn("<details",card[:card.index("<img ")])
+
+    def test_video_cover_and_direct_link_are_not_hidden_after_prose(self):
+        data=copy.deepcopy(self.data);ed=data["editions"][0];ed["mode"]="reviewed"
+        ev=ed["events"][0];ev["kind"]="video"
+        original="https://www.youtube.com/watch?v=zoafLkiEZB8"
+        image={"url":"edition-assets/media/astra-limits.svg","source":original,"alt":"Тест","credit":"YouTube · Канал","width":480,"height":360}
+        ev["media"]={"image":image,"video":{"url":original,"label":"Смотреть оригинал","thumbnail":image,"duration_seconds":120}}
+        with tempfile.TemporaryDirectory() as d:
+            out=Path(d);build(validate(data),out)
+            feed=(out/"index.html").read_text().split('id="2026-12-24-fixture"',1)[1].split('</article>',1)[0]
+            self.assertLess(feed.index('<img '),feed.index("Тестовый факт."))
+            self.assertEqual(feed.count('<img '),1)
+            media_block=feed.split('<div class="feed-media">',1)[1].split('</div>',1)[0]
+            self.assertNotIn('class="feed-video-link"',media_block)
+            self.assertIn(f'class="feed-video-link" href="{original}"',feed)
+            self.assertIn("2:00",feed)
+            daily=(out/"editions/2026-12-24.html").read_text()
+            self.assertEqual(daily.count('<img '),1)
+            self.assertNotIn("<iframe",feed);self.assertNotIn("<video",feed)
+            # Even without a preview, the explicit direct link is usable, including compact view.
+            ev["media"].pop("image");ev["media"]["video"].pop("thumbnail")
+            build(validate(data),out)
+            feed=(out/"index.html").read_text().split('id="2026-12-24-fixture"',1)[1].split('</article>',1)[0]
+            self.assertNotIn('<div class="feed-media">',feed)
+            self.assertIn(f'class="feed-video-link" href="{original}"',feed)
+
+    def test_native_visual_keeps_factual_context_before_it(self):
+        data=copy.deepcopy(self.data);ed=data["editions"][0];ed["mode"]="reviewed"
+        ev=ed["events"][0];ev["kind"]="reading"
+        ev["media"]={"visual":{"title":"Фактические данные","source":ev["sources"][0]["url"],"note":"По заявлению источника","kind":"metric","value":"3×","baseline":"Базовый уровень"}}
+        with tempfile.TemporaryDirectory() as d:
+            out=Path(d);build(validate(data),out)
+            for path in (out/"index.html",out/"editions/2026-12-24.html"):
+                h=path.read_text()
+                self.assertLess(h.index("Тестовый факт."),h.index('data-visual-kind="metric"'))
+                self.assertIn("Первоисточник",h)
     def test_bad_records(self):
         for mutation in (
             lambda ed: ed["events"][0].update(date="2099-01-01"),
@@ -76,6 +130,10 @@ class EditionTests(unittest.TestCase):
             with self.assertRaises(ValueError): validate(bad)
         bad=copy.deepcopy(ed);bad["editions"][0]["events"][0]["media"]["video"]["url"]="javascript:alert(1)"
         with self.assertRaises(ValueError): validate(bad)
+    def test_editorial_photo_cannot_pass_validation_if_csp_blocks_it(self):
+        data=copy.deepcopy(self.data)
+        data["editions"][0]["events"][0]["media"]={"image":{"url":"https://example.com/image.jpg","source":"https://example.com/article","alt":"Тест","credit":"Источник","width":800,"height":420}}
+        with self.assertRaises(ValueError):validate(data)
     def test_magazine_kinds_and_duration(self):
         data=copy.deepcopy(self.data);events=data["editions"][0]["events"];base=events[0]
         def make(id,kind):
@@ -197,14 +255,45 @@ class EditionTests(unittest.TestCase):
             self.assertLess(result.index('data-event="2026-12-26-newest"'),result.index('data-event="2026-12-25-yesterday"'))
             self.assertIn("Исторический архив отдельно",result)
             self.assertTrue((Path(d)/"editions/2026-09-27.html").is_file())
+    def test_reader_keeps_details_out_of_initial_reading_path(self):
+        d=copy.deepcopy(self.data);ed=d["editions"][0];ed["mode"]="reviewed"
+        ed["weekly_summary"]="Текст недельного обзора";ed["scope"]="Служебное уточнение охвата"
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp);build(validate(d),out)
+            result=(out/"index.html").read_text()
+            self.assertIn('<details class="weekly reader-weekly">',result)
+            self.assertIn('Текст недельного обзора',result)
+            self.assertNotIn('<p class="feed-format">Новость</p>',result)
+            self.assertIn('<summary>О выпуске</summary>',result)
+            self.assertNotIn('окно до 90 дней наполняется',result)
+            self.assertIn('Служебное уточнение охвата',result)
+            self.assertIn('Тестовый факт.',result)
+
+    def test_scaled_comparison_displays_actual_decimal_values(self):
+        from build_editions import native_visual
+        visual={"kind":"comparison","title":"F1","source":"https://example.com/a","note":"Оценка F1","unit":"×1000",
+                "items":[{"label":"A","value":846},{"label":"B","value":291}]}
+        result=native_visual(visual)
+        self.assertIn("0,846",result)
+        self.assertIn("0,291",result)
+        self.assertNotIn("846 ×1000",result)
+
     def test_rolling_real_editions_keep_every_item_once(self):
         eds=validate(json.loads((ROOT/"data/editions.json").read_text()))
         from build_editions import rolling_issues,feed_topic
         with tempfile.TemporaryDirectory() as d:
             build(eds,Path(d)); result=(Path(d)/"index.html").read_text()
+            index=json.loads((Path(d)/"reader-data/feed-index.json").read_text())
+            indexed=[row["id"] for day in index["days"] for row in day["rows"]]
+            expected=[f'{ed["date"]}-{ev["id"]}' for ed in rolling_issues(eds) for ev in ed["events"]]
+            self.assertEqual(indexed,expected)
+            self.assertEqual(result.count('data-event="'),min(12,len(expected)))
             for ed in rolling_issues(eds):
+                fragment=json.loads((Path(d)/f'reader-data/feed/{ed["date"]}.json').read_text())["cards"]
                 for event in ed["events"]:
-                    self.assertEqual(result.count(f'data-event="{ed["date"]}-{event["id"]}"'),1)
+                    uid=f'{ed["date"]}-{event["id"]}'
+                    self.assertEqual(fragment[uid].count(f'data-event="{uid}"'),1)
+                    self.assertIn(__import__("html").escape(event["title"],quote=True),fragment[uid])
             self.assertEqual(feed_topic({"topic":"Часы и EDC","title":"Карманный фонарь"}),"EDC и стиль")
             self.assertEqual(feed_topic({"topic":"Часы и EDC","title":"Часы года"}),"Часы")
     def test_multi_topic_facets_and_direct_titles(self):
@@ -220,7 +309,10 @@ class EditionTests(unittest.TestCase):
         }.items():
             self.assertEqual(feed_topics(by_id[id]),topics)
             self.assertIn('data-topics="'+"|".join(topics)+'"',rolling_card(by_id[id],"2026-12-26"))
-        controls=rolling_controls(items)
+        # The exact-count assertions are a retained regression fixture for the
+        # original 24–26 December corpus, not a cap on future real news.
+        fixture_items=[e for ed in eds if "2026-12-24"<=ed["date"]<="2026-12-26" for e in ed["events"]]
+        controls=rolling_controls(fixture_items)
         self.assertIn('data-topic="3D-печать">3D-печать <span class="chip-count">2',controls)
         self.assertIn('data-kind="video" aria-pressed="false">Видео <span class="chip-count">6',controls)
         self.assertNotIn('<details class="feed-topic-panel">',controls)
@@ -229,7 +321,18 @@ class EditionTests(unittest.TestCase):
         for tags in (["bad"],["ИИ","ИИ"],["ИИ","Часы","Игры"],[{}],"ИИ"):
             data=copy.deepcopy(self.data);data["editions"][0]["events"][0]["topic_tags"]=tags
             with self.assertRaises(ValueError):validate(data)
-    def test_source_links_optional_bounded_and_separate(self):
+    def test_source_pagination_and_semantic_city_label(self):
+        rows=[{"url":f"https://example.com/{i}","source_name":"Test city","source_date":"2026-12-27","title":f"Новость Москвы {i}","stream":"moscow-city"} for i in range(485)]
+        rows.append({"url":"https://example.com/other","source_name":"Test city","source_date":"2026-12-27","title":"ДТП в Хабаровском крае","stream":"moscow-city"})
+        d={"editions":[{"date":"2026-12-27","mode":"no-news","scope":"Проверенный охват","events":[],"source_links":rows}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);build(validate(d),root)
+            html=(root/"sources/index.html").read_text();self.assertEqual(html.count('class="source-card"'),30)
+            index=json.loads((root/"reader-data/sources-index.json").read_text());self.assertEqual(len(index["days"][0]["rows"]),486)
+            frag=json.loads((root/"reader-data/sources/2026-12-27.json").read_text())["cards"]
+            other=next(x for x in frag.values() if "Хабаровском" in x);self.assertIn('data-topic="Другое"',other)
+            self.assertEqual((root/"sources/2026-12-27.html").read_text().count('class="source-card"'),486)
+    def test_source_links_optional_complete_and_separate(self):
         def link(id,day="2026-12-24",publisher="Test publisher",stream="ai"):
             return {"url":f"https://example.com/{id}","source_name":publisher,"source_date":day,"title":id,"stream":stream}
         def issue(day, links):
@@ -238,7 +341,7 @@ class EditionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             build(validate(data),Path(d)); root=Path(d)
             page=(root/"sources/index.html").read_text()
-            self.assertIn("не проверенные редакцией утверждения",page)
+            self.assertIn("Заголовки источников без редакционной проверки",page)
             self.assertIn('href="https://example.com/newest"',page)
             self.assertIn('href="https://example.com/older"',page)
             self.assertEqual(page.count('href="https://example.com/duplicate"'),1)
@@ -250,8 +353,8 @@ class EditionTests(unittest.TestCase):
         for mutation in (lambda row:row.update(stream="not-a-stream"),lambda row:row.update(source_date="2099-01-01"),lambda row:row.update(url="https://192.168.1.1/private"),lambda row:row.update(excerpt="do not publish"),lambda row:row.update(title="x"*241)):
             bad=copy.deepcopy(data);mutation(bad["editions"][0]["source_links"][0])
             with self.assertRaises(ValueError):validate(bad)
-        bad=copy.deepcopy(data);bad["editions"][0]["source_links"]=[link(str(i)) for i in range(151)]
-        with self.assertRaises(ValueError):validate(bad)
+        expanded=copy.deepcopy(data);expanded["editions"][0]["source_links"]=[link(str(i)) for i in range(486)]
+        self.assertEqual(len(validate(expanded)[0]["source_links"]),486)
         bad=copy.deepcopy(data);bad["editions"][0]["source_links"]*=2
         with self.assertRaises(ValueError):validate(bad)
         with tempfile.TemporaryDirectory() as d:
@@ -259,6 +362,25 @@ class EditionTests(unittest.TestCase):
             result=(Path(d)/"sources/index.html").read_text()
             self.assertIn("Широкая лента ещё не наполнена",result)
             self.assertNotIn("data-searchable",result)
+    def test_dated_source_routes_survive_window_and_complete_deduplication(self):
+        def link(id,day):
+            return {"url":f"https://example.com/{id}","source_name":"Test publisher","source_date":day,"title":id,"stream":"ai"}
+        def issue(day,ids):
+            return {"date":day,"mode":"no-news","scope":"Проверенный охват","events":[],"source_links":[link(id,day) for id in ids]}
+        data={"editions":[issue("2026-09-26",["expired"]),issue("2026-12-25",["repeat"]),issue("2026-12-26",["repeat","unique"]),issue("2026-12-27",["repeat","latest"])]}
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);build(validate(data),root)
+            for ed in data['editions']:
+                path=f'sources/{ed["date"]}.html'
+                dated=(root/path).read_text()
+                self.assertEqual(dated.count('class="source-card"'),len(ed['source_links']))
+                for row in ed['source_links']:self.assertIn(f'href="{row["url"]}"',dated)
+                self.assertIn(f'href="{path}"',(root/'dispatches.html').read_text())
+            index=json.loads((root/'reader-data/sources-index.json').read_text())
+            self.assertEqual([x['date'] for x in index['days']],["2026-12-27","2026-12-26"])
+            self.assertEqual([len(x['rows']) for x in index['days']],[2,1])
+            self.assertIn('Все ссылки · 2',index['days'][1]['head'])
+            self.assertFalse((root/'reader-data/sources/2026-09-26.json').exists())
     def test_pilot_refuses_publish(self):
         with tempfile.TemporaryDirectory() as d:
             data=Path(d)/"fixture.json";data.write_text(json.dumps(self.data))

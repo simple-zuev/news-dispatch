@@ -1,0 +1,31 @@
+name: Validate portable News Dispatch
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: offline-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.14'
+      - run: python tools/validate_stream_registry.py
+      - run: python -m unittest discover -s tests -p test_collect_editions.py
+      - run: python -m unittest discover -s tests -p test_editions.py
+      - run: python -m unittest discover -s tests -p test_portable.py
+      - run: python tools/build_portable.py --output dist-release
+      - run: cmp data/editions.json dist-release/data/editions.json
+      - run: python adapters/sites/test_adapter.py

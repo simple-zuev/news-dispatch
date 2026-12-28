@@ -2,6 +2,8 @@
 """Offline public edition renderer. No remote IO or clock-dependent freshness."""
 from __future__ import annotations
 import argparse
+import hashlib
+from source_topics import title_topic
 import html
 import ipaddress
 import json
@@ -105,7 +107,10 @@ def validate_visual(visual):
 def validate_media(media):
     keys(media,[],["image","video","visual"])
     if not media: raise ValueError("empty media object")
-    if "image" in media: validate_image(media["image"])
+    if "image" in media:
+        validate_image(media["image"])
+        if media["image"]["url"].startswith("https://"):
+            raise ValueError("editorial photography requires a vetted local asset; external CDN only for verified video thumbnails")
     if "visual" in media:
         if "image" in media: raise ValueError("choose a native visual or an image, not both")
         validate_visual(media["visual"])
@@ -132,10 +137,10 @@ def validate(data):
         if dt in dates or ed["mode"] not in MODES: raise ValueError("duplicate issue or invalid mode")
         dates.add(dt)
         if "weekly_summary" in ed: plain(ed["weekly_summary"])
-        # Source links are a bounded discovery index, never reviewed assertions.
+        # Source links preserve the complete eligible discovery index, never reviewed assertions.
         source_links=ed.get("source_links",[])
-        if not isinstance(source_links,list) or len(source_links)>150:
-            raise ValueError("invalid bounded source links")
+        if not isinstance(source_links,list):
+            raise ValueError("invalid source links")
         source_urls=set()
         for link in source_links:
             keys(link,["url","source_name","source_date","title","stream"])
@@ -214,7 +219,7 @@ def page(title,body,prefix="",current=""):
 <label class="theme">{icon("theme")}<span class="theme-label">Тема</span><select id="theme" aria-label="Цветовая тема"><option value="system">Система</option><option value="light">Светлая</option><option value="dark">Тёмная</option></select></label>
 </nav></div></header>
 <main id="content" class="shell">{body}</main>
-<footer class="site-footer"><div class="shell"><p>Источники приведены к каждому событию. Новость, заявление источника и редакционная оценка различаются.</p><p>Миниатюры YouTube загружаются с CDN провайдера при прокрутке; провайдер получает сетевые данные запроса. <a href="https://www.youtube.com/t/terms">Условия YouTube</a> · <a href="https://policies.google.com/privacy">Конфиденциальность Google</a>. Видео открывается по ссылке, не воспроизводится в ленте.</p></div></footer>
+<footer class="site-footer"><div class="shell"><details class="coverage"><summary>О ленте и приватности</summary><p>Источники приведены к каждому событию. Новость, заявление источника и редакционная оценка различаются. Миниатюры YouTube загружаются с CDN провайдера при прокрутке; провайдер получает сетевые данные запроса. <a href="https://www.youtube.com/t/terms">Условия YouTube</a> · <a href="https://policies.google.com/privacy">Конфиденциальность Google</a>. Видео открывается по ссылке, не воспроизводится в ленте.</p></details></div></footer>
 </body></html>"""
 def relative(value,prefix):
     return value if value.startswith("https://") else prefix+value
@@ -228,8 +233,12 @@ def native_visual(visual):
         body=f'<p class="metric-value">{e(visual["value"])}</p><p class="metric-baseline">{e(visual["baseline"])}</p>'
     elif kind=="comparison":
         maximum=max(item["value"] for item in visual["items"])
+        def display_value(value):
+            if visual["unit"]=="×1000":
+                return f"{value//1000},{value%1000:03d}"
+            return format(value,",").replace(",",chr(8239))+" "+visual["unit"]
         body='<ul class="comparison-values">'+''.join(
-            f'<li><div class="comparison-label"><span>{e(item["label"])}</span><strong>{e(format(item["value"], ",").replace(",", chr(8239)))} {e(visual["unit"])}</strong></div><div class="comparison-track" aria-hidden="true"><span style="width:{item["value"]/maximum*100:.6f}%"></span></div></li>'
+            f'<li><div class="comparison-label"><span>{e(item["label"])}</span><strong>{e(display_value(item["value"]))}</strong></div><div class="comparison-track" aria-hidden="true"><span style="width:{item["value"]/maximum*100:.6f}%"></span></div></li>'
             for item in visual["items"])+'</ul>'
     else:
         body='<ol class="visual-flow">'+''.join(f'<li><strong>{e(step["label"])}</strong><span>{e(step["text"])}</span></li>' for step in visual["steps"])+'</ol>'
@@ -251,28 +260,36 @@ def meta(ev):
 def sources(ev):
     links="".join(f'<a href="{e(s["url"])}">{e(s["name"])} {icon("external")}</a>' for s in ev["sources"])
     return f'<p class="sources"><strong>Источник:</strong>{links}</p>'
-def details(ev,include_what=False,include_image=False,prefix="",include_title=False,include_sources=False):
+def details(ev,include_what=False,include_image=False,prefix="",include_title=False,include_sources=False,include_why=True):
     title=f'<p><strong>Название.</strong> {e(ev["title"])}</p>' if include_title else ""
     what=f'<p><strong>Что произошло.</strong> {e(ev["what"])}</p>' if include_what else ""
     next_line=f'<p><strong>Что дальше.</strong> {e(ev["next"])}</p>' if "next" in ev else ""
     media=ev.get("media",{})
     image=event_visual(ev,prefix) if include_image else ""
     source_links=sources(ev) if include_sources else ""
-    return f'<details class="story-details"><summary>Почему важно и детали</summary><div>{title}{what}{image}<p><strong>Почему важно.</strong> {e(ev["why"])}</p>{next_line}{source_links}</div></details>'
+    why=f'<p><strong>Почему важно.</strong> {e(ev["why"])}</p>' if include_why else ""
+    label="Почему важно и детали" if include_why else "Подробнее"
+    return f'<details class="story-details"><summary>{label}</summary><div>{title}{what}{image}{why}{next_line}{source_links}</div></details>'
 def next_detail(ev):
     return f'<details class="story-details"><summary>Что дальше</summary><div><p>{e(ev["next"])}</p></div></details>' if "next" in ev else ""
 def entry_attr(ev,dom_id=None):
     return f'id="{e(dom_id or ev["id"])}" data-searchable data-event="{e(ev["id"])}" data-topic="{e(filter_topic(ev["topic"]))}"'
 def lead_story(ev,prefix):
-    visual=event_visual(ev,prefix,lead=True)
-    return f'<article class="lead-story" {entry_attr(ev)}><span class="lead-label">{icon("spark")}Главная история</span>{meta(ev)}<h2>{e(ev["title"])}</h2><p class="lead-deck">{e(ev["what"])}</p>{visual}<p class="lead-why"><strong>Почему важно.</strong> {e(ev["why"])}</p>{next_detail(ev)}{sources(ev)}</article>'
+    media=ev.get("media",{})
+    photo=figure(media["image"],prefix,lead=True) if "image" in media else ""
+    diagram=native_visual(media["visual"]) if "visual" in media else ""
+    return f'<article class="lead-story" {entry_attr(ev)}><span class="lead-label">{icon("spark")}Главная история</span>{meta(ev)}<h2>{e(ev["title"])}</h2>{photo}<p class="lead-deck">{e(ev["what"])}</p><p class="lead-why"><strong>Почему важно.</strong> {e(ev["why"])}</p>{diagram}{next_detail(ev)}{sources(ev)}</article>'
 def news_item(ev,prefix):
-    # A concise factual deck at normal width; complete text and any saved graphic
-    # remain available under details instead of forcing an image in every row.
-    return f'<article class="news-item" {entry_attr(ev)}>{meta(ev)}<h3>{e(ev["title"])}</h3><p class="news-deck">{e(ev["what"])}</p>{details(ev,include_image=True,prefix=prefix)}{sources(ev)}</article>'
+    media=ev.get("media",{})
+    photo=figure(media["image"],prefix) if "image" in media else ""
+    diagram=native_visual(media["visual"]) if "visual" in media else ""
+    # Show the vetted photo immediately; diagrams need factual context first.
+    return f'<article class="news-item" {entry_attr(ev)}>{meta(ev)}<h3>{e(ev["title"])}</h3>{photo}<p class="news-deck">{e(ev["what"])}</p>{diagram}{details(ev,prefix=prefix)}{sources(ev)}</article>'
 def reading_item(ev,prefix):
-    visual=event_visual(ev,prefix)
-    return f'<article class="reading-item" {entry_attr(ev)}>{meta(ev)}<h3>{e(ev["title"])}</h3>{visual}<p>{e(ev["what"])}</p><p class="reading-why"><strong>Почему интересно.</strong> {e(ev["why"])}</p>{next_detail(ev)}{sources(ev)}</article>'
+    media=ev.get("media",{})
+    photo=figure(media["image"],prefix) if "image" in media else ""
+    diagram=native_visual(media["visual"]) if "visual" in media else ""
+    return f'<article class="reading-item" {entry_attr(ev)}>{meta(ev)}<h3>{e(ev["title"])}</h3>{photo}<p>{e(ev["what"])}</p><p class="reading-why"><strong>Почему интересно.</strong> {e(ev["why"])}</p>{diagram}{next_detail(ev)}{sources(ev)}</article>'
 def duration_label(seconds):
     if seconds is None: return ""
     hours,remain=divmod(seconds,3600);minutes,secs=divmod(remain,60)
@@ -289,7 +306,8 @@ def video_item(ev,prefix):
     media=ev["media"];video=media["video"]
     # Prefer the verified thumbnail. If only a related editorial illustration
     # exists, credit it as that; no synthetic imitation of a video screenshot.
-    cover=video.get("thumbnail") or media.get("image")
+    own=ev.get("kind","news")=="video"
+    cover=video.get("thumbnail") or (media.get("image") if own else None)
     if cover:
         visual=f'<img src="{e(relative(cover["url"],prefix))}" alt="{e(cover["alt"])}" width="{cover["width"]}" height="{cover["height"]}" loading="lazy" decoding="async" referrerpolicy="no-referrer">'
         license_link=f' · <a href="{e(relative(cover["license"],prefix))}">Лицензия</a>' if "license" in cover else ""
@@ -299,15 +317,15 @@ def video_item(ev,prefix):
         credit=""
     duration=duration_label(video.get("duration_seconds"))
     badge=f'<span class="video-duration" aria-label="Длительность {e(duration)}">{e(duration)}</span>' if duration else ""
-    own=ev.get("kind","news")=="video"
     heading=ev["title"] if own else video["label"]
     dom_id=ev["id"] if own else "video-"+ev["id"]
     cover_link=f'<a class="video-cover" href="{e(video["url"])}" aria-label="{e(video["label"])}">{visual}<span class="play-icon" aria-hidden="true">{icon("play")}</span>{badge}</a>'
-    context=f'<p class="video-context">{e(ev["what"])}</p>{details(ev,include_what=True,include_title=True,include_sources=True)}' if own else f'<p class="video-context">{e(ev["title"])}</p>{details(ev,include_what=True,include_title=True,include_sources=True)}'
+    supplemental=own and ("visual" in media or bool(cover and media.get("image") and cover["url"]!=media["image"]["url"]))
+    context=f'<p class="video-context">{e(ev["what"])}</p>{details(ev,include_what=True,include_title=True,include_sources=True,include_image=supplemental,prefix=prefix)}' if own else f'<p class="video-context">{e(ev["title"])}</p>{details(ev,include_what=True,include_title=True,include_sources=True)}'
     return f'<article class="video-item" {entry_attr(ev,dom_id)}>{cover_link}{meta(ev)}<h3><a href="{e(video["url"])}">{e(heading)}</a></h3>{context}{credit}</article>'
 def edition(ed,prefix=""):
     topics=list(dict.fromkeys(filter_topic(ev["topic"]) for ev in ed["events"]))
-    weekly=f'<section class="weekly"><h2>Итоги недели</h2><p>{e(ed["weekly_summary"])}</p></section>' if "weekly_summary" in ed else ""
+    weekly=f'<details class="weekly reader-weekly edition-weekly"><summary>Итоги недели</summary><p>{e(ed["weekly_summary"])}</p></details>' if "weekly_summary" in ed else ""
     news=[ev for ev in ed["events"] if ev.get("kind","news")=="news"]
     reading=[ev for ev in ed["events"] if ev.get("kind","news")=="reading"]
     videos=[ev for ev in ed["events"] if "video" in ev.get("media",{})]
@@ -387,7 +405,7 @@ def rolling_controls(events):
         unavailable=' disabled' if not count and topic else ''
         return f'<button type="button" aria-pressed="{str(active).lower()}" data-topic="{e(topic)}"{unavailable}>{e(label)} <span class="chip-count">{count}</span></button>'
     chips=chip("","Все темы",len(events),True)+"".join(chip(t,t,counts[t]) for t in FEED_TOPICS)
-    kinds=(("","Все форматы"),("news","Новости"),("reading","Почитать"),("video","Видео"))
+    kinds=(("","Все"),("news","Новости"),("reading","Почитать"),("video","Видео"))
     def kind_count(k):
         return sum(not k or ev.get("kind","news")==k or (k=="video" and "video" in ev.get("media",{})) for ev in events)
     kind_buttons="".join(f'<button type="button" data-kind="{k}" aria-pressed="{str(not k).lower()}">{label} <span class="chip-count">{kind_count(k)}</span></button>' for k,label in kinds)
@@ -397,76 +415,148 @@ def rolling_card(ev,issue_date):
     uid=f'{issue_date}-{ev["id"]}'
     has_video=" data-has-video" if "video" in ev.get("media",{}) else ""
     attr=f'id="{e(uid)}" data-searchable data-event="{e(uid)}" data-topic="{e(feed_topic(ev))}" data-kind="{k}" data-topics="{e("|".join(feed_topics(ev)))}"{has_video}'
-    fmt={"news":"Новость","reading":"Почитать","video":"Видео"}[k]
+    fmt={"news":"","reading":"Почитать","video":"Видео"}[k]
+    format_label=f'<span class="feed-format">{fmt}</span>' if fmt else ""
+    status=ev["status"]
+    badge=f'<span class="status" data-status="{status}">{e(LABELS[status])}</span>' if status in {"announcement","beta","reported","proposal"} else ""
+    card_meta=f'<p class="card-meta">{format_label}<span class="topic">{e(ev["topic"])}</span>{time_tag(ev["date"])}{badge}</p>'
     media=ev.get("media",{})
     video=media.get("video")
+    photo=media.get("image")
     cover=video.get("thumbnail") if video else None
-    video_image=cover or (media.get("image") if k=="video" else None)
-    # Keep one prominent visual for video cards; related editorial illustration
-    # remains accessible in details if an actual thumbnail replaces it.
-    preview="" if k=="video" and video_image else event_visual(ev,"")
+    # Prefer the verified thumbnail. A photo used as the sole video cover must
+    # be shown once; a distinct editorial image remains available in details.
+    video_image=cover or (photo if k=="video" else None)
+    if video_image:
+        preview=linked_video_thumbnail(video,video_image,"")
+    elif photo:
+        preview=figure(photo,"")
+    else:
+        preview=""
+    media_top=f'<div class="feed-media">{preview}</div>' if preview else ""
+    diagram=f'<div class="feed-media">{native_visual(media["visual"])}</div>' if "visual" in media else ""
+    video_link=""
     if video:
-        if video_image:
-            preview+=linked_video_thumbnail(video,video_image,"")
         duration=duration_label(video.get("duration_seconds"))
-        preview+=f'<a class="feed-video-link" href="{e(video["url"])}">{icon("play")}{e(video["label"])}{(" · "+e(duration)) if duration else ""}</a>'
+        # Keep the destination accessible even when compact mode hides imagery.
+        video_link=f'<a class="feed-video-link" href="{e(video["url"])}">{icon("play")}{e(video["label"])}{(" · "+e(duration)) if duration else ""}</a>'
     title=e(ev["title"])
     title_url=video["url"] if k=="video" and video else ev["sources"][0]["url"] if len(ev["sources"])==1 else None
     if title_url:
         title=f'<a href="{e(title_url)}">{title}</a>'
-    return f'<article class="feed-card" {attr}><p class="feed-format">{fmt}</p>{meta(ev)}<h3>{title}</h3>{preview}<p class="feed-deck">{e(ev["what"])}</p>{details(ev,include_image=bool(k=="video" and cover and media.get("image")))}{sources(ev)}</article>'
-def rolling_feed(eds):
+    why=f'<p class="feed-why"><strong>Почему важно.</strong> {e(ev["why"])}</p>'
+    secondary_photo=bool(cover and photo and cover["url"]!=photo["url"])
+    more=details(ev,include_image=secondary_photo,include_why=False) if "next" in ev or secondary_photo else ""
+    return f'<article class="feed-card" {attr}>{card_meta}<h3>{title}</h3>{media_top}{video_link}<p class="feed-deck">{e(ev["what"])}</p>{why}{diagram}{more}{sources(ev)}</article>'
+# Index is metadata only; per-day files hold trusted renderer output. The live
+# page initially contains a fixed number of cards, not the entire 90-day DOM.
+FEED_PAGE_SIZE=12
+SOURCE_PAGE_SIZE=30
+
+def paging_options():
+    return '<div class="reading-tools"><label><span class="period-caption">Период</span> <select data-period aria-label="Период"><option value="90">90 дней</option><option value="30">30 дней</option><option value="7">7 дней</option><option value="1">Последний выпуск</option></select></label><button type="button" class="compact-toggle" data-compact aria-pressed="false">Компактно</button></div>'
+
+def day_html(head, cards, grid, flag=""):
+    body=f'<div class="{grid}">{"".join(cards)}</div>' if cards else '<p class="feed-scope">При проверенном охвате значимых событий не отобрано; это не утверждение об отсутствии новостей вообще.</p>'
+    return f'<section class="feed-day" data-feed-day{flag}>{head}{body}</section>'
+
+def write_json(path, data):
+    path.parent.mkdir(parents=True,exist_ok=True)
+    path.write_text(json.dumps(data,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
+
+def paged_body(days,limit,grid,index_url,latest,out,kind):
+    # Full index holds searchable metadata and headings; only requested day
+    # fragments are retrieved by the client. A no-JS reader can use the issue archive.
+    remaining=limit;initial=[];meta=[]
+    for day in days:
+        dt=day['date']; entries=day['rows']; rel=f'reader-data/{kind}/{dt}.json'
+        if out is not None: write_json(out/rel,{'date':dt,'cards':{r['id']:card for r,card in entries}})
+        meta.append({'date':dt,'head':day['head'],'path':rel,'rows':[r for r,_ in entries],'empty':not entries})
+        if remaining>0 and entries:
+            cards=[card for _,card in entries[:remaining]];remaining-=len(cards)
+            initial.append(day_html(day['head'],cards,grid))
+        elif remaining>0 and not entries and kind=='feed':initial.append(day_html(day['head'],[],grid,' data-feed-empty'))
+    if out is not None: write_json(out/f'reader-data/{kind}-index.json',{'latest':latest,'pageSize':limit,'grid':grid,'days':meta})
+    return f'<div data-paged-feed data-index="{e(index_url)}" data-view="{kind}" data-feed-body>{"".join(initial)}</div><p class="empty" data-empty hidden>По этому запросу ничего не найдено.</p><div class="load-row" data-load-row hidden><button type="button" data-load-more>Показать ещё</button><span data-page-status aria-live="polite"></span></div>'
+
+def rolling_feed(eds,out=None):
     issues=rolling_issues(eds)
-    # Pilot-only builds remain truthful locally and are refused by --publish.
-    if not issues: return edition(eds[0])
+    if not issues:return edition(eds[0])
     all_events=[ev for ed in issues for ev in ed["events"]]
-    latest=issues[0]["date"]; oldest=issues[-1]["date"]
-    scope=f'С {date_label(oldest)} · окно до 90 дней наполняется по мере публикаций.'
-    out=[f'<section class="feed-heading"><h1>Лента новостей</h1><p class="eyebrow">Последний выпуск: {time_tag(latest)}</p><p class="feed-scope">{e(scope)} <a href="dispatches.html">Исторический архив отдельно</a>.</p><details class="coverage"><summary>Как формируется лента</summary><p>Из публичных источников отбираются значимые события с проверкой дат и первоисточников; лента не является полным зеркалом RSS. Числа рядом с темами и форматами учитывают остальные выбранные фильтры. Один материал может относиться к нескольким темам.</p></details></section>',rolling_controls(all_events)]
+    latest=issues[0]["date"];oldest=issues[-1]["date"]
+    scope=f'С {date_label(oldest)}.'
+    heading=f'<section class="feed-heading"><div class="feed-heading-row"><h1>Лента новостей</h1><details class="coverage reader-about"><summary>О ленте</summary><p>{e(scope)} Поиск и фильтры по опубликованным материалам за 90 дней. <a href="dispatches.html">Исторический архив отдельно</a>.</p></details></div></section>'
+    days=[]
     for ed in issues:
-        dt=ed["date"]
-        weekly=f'<section class="weekly"><h2>Итоги недели</h2><p>{e(ed["weekly_summary"])}</p></section>' if "weekly_summary" in ed else ""
-        if ed["events"]:
-            body='<div class="feed-grid">'+''.join(rolling_card(ev,dt) for ev in ed["events"])+'</div>'
-        else:
-            body='<p class="feed-scope">При проверенном охвате значимых событий не отобрано; это не утверждение об отсутствии новостей вообще.</p>'
-        flag=" data-feed-empty" if not ed["events"] else ""
-        out.append(f'<section class="feed-day" data-feed-day{flag}><div class="feed-day-head"><h2>{time_tag(dt)}</h2><a href="editions/{e(dt)}.html">Весь выпуск · {len(ed["events"])}</a></div><details class="coverage"><summary>Охват выпуска</summary><p>{e(ed["scope"])}</p></details>{weekly}{body}</section>')
-    out.append('<p class="empty" data-empty hidden>По этому запросу событий не найдено.</p>')
-    return "".join(out)
-def source_feed(eds):
-    issues=rolling_issues(eds)
-    # Repeat sightings on adjacent editorial days are displayed once, using
-    # the latest issue's provenance; the original publication date is retained.
-    seen=set(); grouped=[]
+        dt=ed['date'];weekly=f'<details class="weekly reader-weekly"><summary>Итоги недели</summary><p>{e(ed["weekly_summary"])}</p></details>' if "weekly_summary" in ed else ""
+        head=f'<div class="feed-day-head"><h2>{time_tag(dt)}</h2><div class="day-links">{weekly}<details class="coverage"><summary>О выпуске</summary><p>{e(ed["scope"])}</p></details><a href="editions/{e(dt)}.html" aria-label="Весь выпуск">Выпуск</a></div></div>'
+        rows=[]
+        for ev in ed['events']:
+            uid=f'{dt}-{ev["id"]}'
+            search=' '.join((ev['title'],ev['what'],ev['why'],ev.get('next',''),ev['topic'],ev['date'],date_label(ev['date']),*(s['name'] for s in ev['sources'])))
+            rows.append(({'id':uid,'topic':list(feed_topics(ev)),'kind':ev.get('kind','news'),'video':'video' in ev.get('media',{}),'search':search},rolling_card(ev,dt)))
+        days.append({'date':dt,'head':head,'rows':rows})
+    controls=rolling_controls(all_events).replace('<div class="feed-topic-panel">','<div class="reader-options"><div class="feed-topic-panel">',1).replace('<div class="filter-status">',paging_options()+'</div><div class="filter-status">')
+    body=paged_body(days,FEED_PAGE_SIZE,'feed-grid','reader-data/feed-index.json',latest,out,'feed')
+    return heading+controls+body+'<noscript><p>Остальные выпуски доступны через <a href="dispatches.html">архив</a>.</p></noscript>'
+
+def source_topic(row):
+    # Do not mutate historical JSON; the displayed facet is reclassified from
+    # its actual title rather than the publisher’s default topical channel.
+    return SOURCE_STREAM_TOPICS[title_topic(row['title'],row['stream'],row['source_name'])]
+
+def source_card(row, uid):
+    tag=source_topic(row)
+    return f'<article class="source-card" id="{e(uid)}" data-searchable data-source="{e(row["source_name"])}" data-topic="{e(tag)}"><p class="card-meta"><span class="topic">{e(tag)}</span>{e(row["source_name"])} {time_tag(row["source_date"])}</p><h3><a href="{e(row["url"])}">{e(row["title"])} {icon("external")}</a></h3></article>'
+
+def source_entries(links):
+    entries=[]
+    for row in sorted(links,key=lambda x:(x["source_date"],source_topic(x)!="Другое"),reverse=True):
+        uid='source-'+hashlib.sha256(row['url'].encode()).hexdigest()[:24]
+        tag=source_topic(row)
+        entries.append(({'id':uid,'topic':[tag],'source':row['source_name'],'search':' '.join((row['title'],row['source_name'],row['source_date'],date_label(row['source_date']),tag))},source_card(row,uid)))
+    return entries
+
+def source_feed(eds,out=None):
+    issues=rolling_issues(eds);seen=set();grouped=[]
     for ed in issues:
         links=[]
-        for row in ed.get("source_links",[]):
-            if row["url"] in seen: continue
-            seen.add(row["url"]); links.append(row)
-        if links: grouped.append((ed["date"],links))
+        # Collector already orders within each day by full source timestamp.
+        for row in ed.get('source_links',[]):
+            if row['url'] in seen:continue
+            seen.add(row['url']);links.append(row)
+        if links:grouped.append((ed['date'],links))
     rows=[row for _,links in grouped for row in links]
-    desc='<p class="feed-scope">Заголовки, даты и прямые ссылки публичных источников, собранные за окно последних 90 дней. Это не проверенные редакцией утверждения и не зеркальная копия статей. <a href="../index.html">Перейти к редакционной ленте</a>.</p>'
+    desc='<p class="feed-scope">Свежие ссылки на публикации. Заголовки источников без редакционной проверки. <a href="../index.html">Проверенные материалы</a>.</p>'
     heading='<section class="feed-heading"><h1>Из источников</h1>'+desc+'</section>'
-    if not rows:
-        return heading+'<p class="empty">Широкая лента ещё не наполнена. Ссылки появятся после следующего сбора с новым форматом; предыдущие выпуски не восстановлены задним числом.</p>'
-    domains=sorted({row["source_name"] for row in rows},key=str.casefold)
-    counts={topic:sum(SOURCE_STREAM_TOPICS[row["stream"]]==topic for row in rows) for topic in FEED_TOPICS}
+    # Preserve complete dated collections independently of the rolling window
+    # and cross-day discovery deduplication. Older routes remain publishable.
+    if out is not None:
+        for ed in eds:
+            links=ed.get('source_links',[])
+            if ed['mode']=='pilot' or not links:continue
+            day=ed['date'];entries=source_entries(links)
+            dated_heading='<section class="feed-heading"><h1>Из источников</h1><p class="feed-scope">Заголовки источников за выбранный день. <a href="index.html">Все источники</a>.</p></section>'
+            head=f'<div class="feed-day-head"><h2>{time_tag(day)}</h2><a href="../editions/{day}.html">Выпуск</a></div>'
+            (out/'sources'/f'{day}.html').write_text(page('Источники '+day,dated_heading+day_html(head,[card for _,card in entries],'source-grid'),'../',current='sources'),encoding='utf-8')
+    if not rows:return heading+'<p class="empty">Широкая лента ещё не наполнена. Ссылки появятся после следующего сбора с новым форматом; предыдущие выпуски не восстановлены задним числом.</p>'
+    domains=sorted({row['source_name'] for row in rows},key=str.casefold)
+    counts={topic:sum(source_topic(row)==topic for row in rows) for topic in FEED_TOPICS}
     def chip(topic,label,count,active=False):
         unavailable=' disabled' if not count and topic else ''
         return f'<button type="button" aria-pressed="{str(active).lower()}" data-topic="{e(topic)}"{unavailable}>{e(label)} <span class="chip-count">{count}</span></button>'
-    chips=chip("","Все темы",len(rows),True)+"".join(chip(t,t,counts[t]) for t in FEED_TOPICS)
+    chips=chip('','Все темы',len(rows),True)+''.join(chip(t,t,counts[t]) for t in FEED_TOPICS)
     opts='<option value="">Все источники</option>'+''.join(f'<option value="{e(x)}">{e(x)}</option>' for x in domains)
-    controls=f'<div class="feed-controls" data-controls hidden><div class="feed-tools"><label class="source-select-label">Источник <select data-source-select aria-label="Источник">{opts}</select></label><label class="search">{icon("search")}<span class="search-label">Поиск</span><input type="search" placeholder="Поиск по источникам…" aria-label="Поиск по источникам" autocomplete="off"></label></div><div class="feed-topic-panel"><div class="feed-topic-heading"><span>Темы</span><span class="topic-current" data-topic-current>Все темы</span></div><div class="feed-topics" role="group" aria-label="Темы источников">{chips}</div></div><div class="filter-status"><p class="result-count" data-result-count aria-live="polite"></p><button class="reset-filter" type="button" data-reset hidden>Сбросить фильтры</button></div></div>'
-    out=[heading,controls]
+    controls=f'<div class="feed-controls" data-controls hidden><div class="feed-tools"><label class="source-select-label">Источник <select data-source-select aria-label="Источник">{opts}</select></label><label class="search">{icon("search")}<span class="search-label">Поиск</span><input type="search" placeholder="Поиск по источникам…" aria-label="Поиск по источникам" autocomplete="off"></label></div><div class="reader-options"><div class="feed-topic-panel"><div class="feed-topic-heading"><span>Темы</span><span class="topic-current" data-topic-current>Все темы</span></div><div class="feed-topics" role="group" aria-label="Темы источников">{chips}</div></div>{paging_options()}</div><div class="filter-status"><p class="result-count" data-result-count aria-live="polite"></p><button class="reset-filter" type="button" data-reset hidden>Сбросить фильтры</button></div></div>'
+    days=[]
+    full_counts={ed['date']:len(ed.get('source_links',[])) for ed in issues}
     for day,links in grouped:
-        cards=[]
-        for row in sorted(links,key=lambda x:(x["source_date"],x["title"]),reverse=True):
-            tag=SOURCE_STREAM_TOPICS[row["stream"]]
-            cards.append(f'<article class="source-card" data-searchable data-source="{e(row["source_name"])}" data-topic="{e(tag)}"><p class="card-meta"><span class="topic">{e(tag)}</span>{e(row["source_name"])} {time_tag(row["source_date"])}</p><h3><a href="{e(row["url"])}">{e(row["title"])} {icon("external")}</a></h3></article>')
-        out.append(f'<section class="feed-day" data-feed-day><div class="feed-day-head"><h2>Сбор {time_tag(day)}</h2><span>{len(links)} ссылок</span></div><div class="source-grid">{"".join(cards)}</div></section>')
-    out.append('<p class="empty" data-empty hidden>По этому запросу ссылок не найдено.</p>')
-    return "".join(out)
+        entries=source_entries(links)
+        head=f'<div class="feed-day-head"><h2>{time_tag(day)}</h2><a href="{day}.html">Все ссылки · {full_counts[day]}</a></div>'
+        days.append({'date':day,'head':head,'rows':entries})
+    latest=issues[0]['date']
+    fallback='<noscript><p>Все дни: '+ ' · '.join(f'<a href="{day}.html">{e(date_label(day))}</a>' for day,_ in grouped)+'</p></noscript>'
+    return heading+controls+paged_body(days,SOURCE_PAGE_SIZE,'source-grid','../reader-data/sources-index.json',latest,out,'sources')+fallback
 def copy_assets(eds,out):
     dst=out/"edition-assets";dst.mkdir(exist_ok=True)
     for name in ("reader.css","reader.js"):
@@ -489,12 +579,13 @@ def build(eds,out):
     (out/"editions").mkdir(exist_ok=True)
     (out/".nojekyll").touch()
     copy_assets(eds,out)
-    (out/"index.html").write_text(page("Лента",rolling_feed(eds),current="home"),encoding="utf-8")
+    (out/"index.html").write_text(page("Лента",rolling_feed(eds,out),current="home"),encoding="utf-8")
     newlinks=[]
     for ed in eds:
         path=f'editions/{ed["date"]}.html'
         (out/path).write_text(page(ed["date"],edition(ed,"../"),"../",current="home"),encoding="utf-8")
-        newlinks.append(f'<li class="archive-item" data-searchable>{time_tag(ed["date"])}<a href="{path}">{e(MODES[ed["mode"]])} · {len(ed["events"])} событий</a></li>')
+        source_link=f' · <a href="sources/{ed["date"]}.html">Источники ({len(ed["source_links"])})</a>' if ed['mode']!='pilot' and ed.get('source_links') else ''
+        newlinks.append(f'<li class="archive-item" data-searchable>{time_tag(ed["date"])}<a href="{path}">{e(MODES[ed["mode"]])} · {len(ed["events"])} событий</a>{source_link}</li>')
     oldlinks=[]
     historical=(load_dispatch(path) for path in DISPATCH_DIR.rglob("*.md"))
     for dis in sorted((dis for dis in historical if dis is not None),key=lambda dis:(dis.date,dis.output_name),reverse=True):
@@ -508,7 +599,7 @@ def build(eds,out):
         p=out/route;p.parent.mkdir(exist_ok=True)
         p.write_text(page("Раздел перенесён",f'<section class="secondary"><h1 class="page-heading">Раздел перенесён</h1><p><a href="{target}">Перейти к выпуску или архиву</a></p></section>',"../" if "/" in route else ""),encoding="utf-8")
     (out/"sources").mkdir(exist_ok=True)
-    (out/"sources"/"index.html").write_text(page("Из источников",source_feed(eds),"../",current="sources"),encoding="utf-8")
+    (out/"sources"/"index.html").write_text(page("Из источников",source_feed(eds,out),"../",current="sources"),encoding="utf-8")
     print(f"Built {len(eds)} editions, {len(oldlinks)} historical published dispatches")
 def main():
     parser=argparse.ArgumentParser()

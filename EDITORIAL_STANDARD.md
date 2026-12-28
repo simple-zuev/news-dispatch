@@ -2,9 +2,20 @@
 
 News Dispatch is an analytical publication system, not a news clipping service.
 
-## Required level
+## Daily edition (current reader format)
 
-Every dispatch should read like a senior editorial intelligence memo.
+Use one concise card per independently verified event: a concrete change, date and
+status; one practical explanation of why it matters; an optional actionable next
+step only if justified; and direct verified sources. Check the strongest candidates
+across the represented topics and favorite publishers, but keep weak or unverified
+stories in the separate source-link lane. No mandatory topic quotas. Check actual
+photos or thumbnails for material subjects at source-review time and use an honest
+text-only card when no suitable rights-verified image exists.
+
+## Weekly or substantial analysis (optional framework)
+
+Use the following analytical questions for deeper stories and the weekly summary
+when the evidence merits them; do not make every daily card a memo.
 
 Avoid shallow advice such as:
 
@@ -72,7 +83,7 @@ For each key signal, try to answer:
 
 ## Dispatch structure
 
-Recommended issue structure:
+Optional structure for a separate, substantial analytical memo (not the daily feed):
 
 1. Issue panel
 2. Executive brief
