@@ -4,6 +4,8 @@ News Dispatch follows a public-safe editorial workflow.
 
 The repository is not a place for private drafts. Every committed file must be safe for public disclosure.
 
+Current daily-edition route and independent build: see [README.md](README.md). This document retains the historical dispatch publication checklist; legacy workflows are inactive.
+
 ## Workflow
 
 ```text

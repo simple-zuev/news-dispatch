@@ -20,6 +20,25 @@ class Tests(unittest.TestCase):
     def setUp(self):
         feeds,_=c.radar.load_config(ROOT/"sources/feeds.json")
         self.feed=replace(feeds[0],min_relevance_score=0,include_keywords=(),exclude_keywords=())
+    def test_verified_publisher_tracking_and_https_normalization(self):
+        samples = [
+            ("https://dtf.ru/gameindustry/123?from=rss&utm_source=rss", "https://dtf.ru/gameindustry/123"),
+            ("https://dtf.ru/gameindustry/123?from=rss&id=1", "https://dtf.ru/gameindustry/123?id=1"),
+            ("https://example.com/news?from=rss", "https://example.com/news?from=rss"),
+            ("https://dtf.ru/news?from=private", "https://dtf.ru/news?from=private"),
+            ("http://www.fda.gov/news-events/press-announcements/item", "https://www.fda.gov/news-events/press-announcements/item"),
+            ("http://www.fda.gov:80/news", "http://www.fda.gov:80/news"),
+            ("http://example.com/news", "http://example.com/news"),
+        ]
+        for original, expected in samples:
+            with self.subTest(original=original): self.assertEqual(c.canonical(original), expected)
+        self.assertFalse(c.public_candidate({"url":c.canonical("https://dtf.ru/news?from=rss&token=secret")}))
+
+    def test_currency_alone_is_not_finance_topic(self):
+        for title in ("Назад в прошлое за 4 доллара: представлена карта памяти microSD от Asus объемом всего 8 ГБ", "В Россию привезли Subaru Forester с мотором 2,5 л — 8,2 млн рублей"):
+            self.assertEqual(c.specific_topic({"stream":"tech-hardware-software","title":title}),"tech-hardware-software")
+        for title in ("Банк России снизил ключевую ставку", "Курс доллара вырос", "Рубль укрепился на торгах"):
+            self.assertEqual(c.specific_topic({"stream":"tech-hardware-software","title":title}),"finance")
     def test_conditional_and_absolute_date(self):
         with ThreadingHTTPServer(("127.0.0.1",0),Handler) as server:
             t=threading.Thread(target=server.serve_forever,daemon=True);t.start()
@@ -118,7 +137,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(artifact["source_links"],c.artifact_projection(dict(data,source_groups=list(reversed(data["source_groups"]))))["source_links"])
         expanded=many+[dict(item,title=f"extra {i}",url=f"https://example.com/extra{i}") for i in range(10)]
         broad=c.artifact_projection(dict(data,source_groups=expanded))
-        self.assertEqual((len(broad["source_links"]),broad["source_links_eligible"],broad["source_links_omitted"]),(150,156,6))
+        self.assertEqual((len(broad["source_links"]),broad["source_links_eligible"],broad["source_links_omitted"]),(156,156,0))
     def test_source_link_public_projection_and_coverage(self):
         rows,_=c.parse(self.feed,RSS,NOW);item=rows[0]
         bad=dict(item,url="https://example.com?token=secret",private_context="secret")
@@ -210,17 +229,37 @@ class Tests(unittest.TestCase):
             self.assertFalse(c.ai_release_signal(feed,"Google released Gemini app","App features"))
             self.assertTrue(c.ai_release_signal(feed,"Anthropic released Claude Opus 5.6","New model"))
             self.assertTrue(c.ai_release_signal(feed,"Google releases Gemini 3","New model"))
-    def test_source_links_cutoff_prefers_actual_timestamp_not_url(self):
+    def test_source_links_keep_all_and_prefer_actual_timestamp_not_url(self):
         base=c.parse(self.feed,RSS,NOW)[0][0]
         rows=[dict(base,url=f"https://example.com/z{i:03}",published="2026-12-24T05:00:00+00:00") for i in range(150)]
         last=dict(base,url="https://example.com/aaa",published="2026-12-24T07:59:00+00:00")
         rows.append(last)
         data={"checked_at":NOW.isoformat(),"lookback_hours":36,"coverage":{"configured":1,"200":1,"304":0,"failed":0,"bytes":0,"fresh":0,"groups":0,"public_fresh":151},"candidates":[],"source_groups":rows}
         artifact=c.artifact_projection(data)
-        self.assertEqual(len(artifact["source_links"]),150)
+        self.assertEqual(len(artifact["source_links"]),151)
         self.assertEqual(artifact["source_links"][0]["url"],last["url"])
-        self.assertEqual(artifact["source_links_omitted"],1)
+        self.assertEqual(artifact["source_links_omitted"],0)
         self.assertEqual(artifact["source_links_unavailable"],0)
+    def test_broad_lane_preserves_all_links_and_topics(self):
+        base=c.parse(self.feed,RSS,NOW)[0][0]
+        crowded=[dict(base,stream="moscow-city",title=f"Новость Москвы {i}",url=f"https://example.com/city{i:03}",published="2026-12-24T07:59:00+00:00") for i in range(160)]
+        small=[dict(base,stream="watches",title="Watch design",url="https://example.com/watch",published="2026-12-23T12:00:00+00:00"),dict(base,stream="tech-hardware-software",title="Апгрейд: DOOM 3 портировали на трёхмерный принтер",url="https://example.com/printing",published="2026-12-23T13:00:00+00:00"),dict(base,stream="tech-hardware-software",title="Home Assistant: новая интеграция",url="https://example.com/ha",published="2026-12-23T14:00:00+00:00")]
+        data={"checked_at":NOW.isoformat(),"lookback_hours":36,"coverage":{"configured":1,"200":1,"304":0,"failed":0,"bytes":0,"fresh":0,"groups":0,"public_fresh":163},"candidates":[],"source_groups":crowded+small}
+        artifact=c.artifact_projection(data)
+        self.assertEqual(len(artifact["source_links"]),163)
+        self.assertEqual({r["stream"] for r in artifact["source_links"]},{"moscow-city","watches","3d-printing","home-lab"})
+        self.assertEqual(artifact["source_links"],c.artifact_projection(dict(data,source_groups=list(reversed(data["source_groups"]))))["source_links"])
+        self.assertEqual(artifact["source_links_omitted"],0)
+        self.assertEqual(artifact["source_links"][0]["source_date"],"2026-12-24")
+        self.assertEqual(artifact["source_links"][ -1]["source_date"],"2026-12-23")
+    def test_city_publisher_does_not_imply_city_subject(self):
+        self.assertEqual(c.specific_topic({"stream":"finance","source_name":"Коммерсантъ","title":"Губернатор рассказал о восстановительных работах в Дудинке"}),"general")
+        self.assertEqual(c.specific_topic({"stream":"finance","source_name":"РБК","title":"Банк России снизил ключевую ставку"}),"finance")
+        self.assertEqual(c.specific_topic({"stream":"moscow-city","title":"Школьник в Хабаровском крае угнал автомобиль"}),"general")
+        self.assertEqual(c.specific_topic({"stream":"moscow-city","title":"Юлия Савичева призналась, что не любит фильмы о Гарри Поттере"}),"culture")
+        self.assertEqual(c.specific_topic({"stream":"moscow-city","title":"Московские библиотеки откроют новые выставки"}),"moscow-city")
+        self.assertEqual(c.specific_topic({"stream":"moscow-city","title":"У северных Курил произошло землетрясение"}),"science-discovery")
+        self.assertEqual(c.specific_topic({"stream":"tech-hardware-software","title":"Энтузиаст превратил Xbox Series S в портативную консоль"}),"gaming")
     def test_offer_review_route_is_separate_and_narrow(self):
         feeds,_=c.radar.load_config(ROOT/"sources/feeds.json")
         feed=next(f for f in feeds if f.id=="3dnews")
@@ -313,6 +352,42 @@ class Tests(unittest.TestCase):
             changed=replace(feed,url="https://example.net/replaced")
             _,info=c.observed_health(changed,prior,{}, {"status":"failed"}, NOW+timedelta(days=6))
             self.assertEqual((info["last_success_at"],info["observed_consecutive_failures"]),(None,1))
+    def test_queue_retries_only_transient_failures_once(self):
+        from unittest.mock import patch
+        feeds=[replace(self.feed,id=f"fixture-{i}") for i in range(4)]
+        counts={}
+        def fake_fetch(feed,prior,now,timeout):
+            counts[feed.id]=counts.get(feed.id,0)+1
+            if feed.id=="fixture-0" or (feed.id=="fixture-1" and counts[feed.id]==2):
+                info={"feed":feed.id,"status":"200","items":0,"bytes":0}
+            else:
+                info={"feed":feed.id,"status":"failed","items":0,"bytes":0,
+                      "retryable":feed.id in {"fixture-1","fixture-3"}}
+            return {},info
+        with patch.object(c,"fetch",side_effect=fake_fetch):
+            results=c.fetch_queued(feeds,{},NOW,timeout=8)
+        self.assertEqual(counts,{"fixture-0":1,"fixture-1":2,"fixture-2":1,"fixture-3":2})
+        self.assertEqual([x[1]["status"] for x in results],["200","200","failed","failed"])
+        self.assertEqual([x[1]["attempts"] for x in results],[1,2,1,2])
+        self.assertTrue(all(x[1]["queue_ms"]>=0 and x[1]["elapsed_ms"]>=0 for x in results))
+
+    def test_partial_http_body_is_not_a_valid_feed(self):
+        class Partial(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200);self.send_header("Content-Length",str(len(RSS)+20))
+                self.end_headers();self.wfile.write(RSS)
+        with ThreadingHTTPServer(("127.0.0.1",0),Partial) as server:
+            t=threading.Thread(target=server.serve_forever,daemon=True);t.start()
+            try:
+                feed=replace(self.feed,url=f"http://127.0.0.1:{server.server_port}/feed")
+                state,info=c.fetch(feed,{},NOW)
+                self.assertEqual(info["status"],"failed")
+                self.assertTrue(info["retryable"])
+                self.assertEqual(info["phase"],"body")
+                self.assertEqual(info["received_bytes"],len(RSS))
+                self.assertFalse(state.get("items"))
+            finally: server.shutdown();t.join()
+
     def test_failed_feed_no_new_rows(self):
         with ThreadingHTTPServer(("127.0.0.1",0),Handler) as server:
             port=server.server_port
