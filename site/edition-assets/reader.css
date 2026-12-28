@@ -346,3 +346,14 @@ body{line-height:1.6}
  .day-links{align-items:center}
  .day-links .reader-weekly summary,.day-links .coverage summary,.day-links>a{min-height:44px;display:flex;align-items:center;margin:0;padding:0}
 }
+
+/* Reader cards: evidence belongs in prose, not a mandatory second callout. */
+.feed-why,.lead-why,.reading-why{border:0;background:transparent;padding:0;margin:0;color:var(--ink);font-weight:400}
+.feed-card,.reading-item,.lead-story{gap:9px}
+.news-deck,.video-context,.video-item h3{display:block;-webkit-line-clamp:unset;overflow:visible}
+.feed-video-link{align-self:flex-start;max-width:100%;overflow-wrap:anywhere}
+.sources{border-top:0;padding-top:4px;gap:4px 12px}
+.video-item h3{position:relative;display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.video-item h3 .video-duration{position:static;background:transparent;color:var(--muted);padding:0;font-size:12px}
+.video-item h3 a{display:inline-flex;align-items:baseline;gap:5px}
+@media(max-width:640px){.feed-card .sources a{min-height:44px}.feed-video-link{min-height:44px}}

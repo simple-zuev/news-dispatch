@@ -5,8 +5,13 @@ News Dispatch is an analytical publication system, not a news clipping service.
 ## Daily edition (current reader format)
 
 Use one concise card per independently verified event: a concrete change, date and
-status; one practical explanation of why it matters; an optional actionable next
-step only if justified; and direct verified sources. Check the strongest candidates
+status; useful context only when it adds a mechanism, concrete comparison, limitation,
+or decision-relevant information; an optional actionable next step only if justified;
+and direct verified sources. Do not write a mandatory “Почему важно” paragraph.
+Use ordinary Russian prose; omit filler and redundant titles, retain uncertainty and
+exact source links, and show each distinct destination once per card. Existing archive
+records remain immutable: reviewed display-only condensation uses exact original-text
+matches, never heuristic removal of evidence or claims. Check the strongest candidates
 across the represented topics and favorite publishers, but keep weak or unverified
 stories in the separate source-link lane. No mandatory topic quotas. Check actual
 photos or thumbnails for material subjects at source-review time and use an honest

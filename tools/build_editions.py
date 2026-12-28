@@ -223,11 +223,16 @@ def page(title,body,prefix="",current=""):
 </body></html>"""
 def relative(value,prefix):
     return value if value.startswith("https://") else prefix+value
-def figure(image,prefix,lead=False):
+def credit_caption(image,prefix,known=()):
+    # Credits and license remain visible. A reference already reachable in
+    # the card's source/Video link does not need a second clickable target.
+    source_link=f' · <a href="{e(image["source"])}">Источник изображения</a>' if image["source"] not in known else ""
     license_link=f' · <a href="{e(relative(image["license"],prefix))}">Лицензия</a>' if "license" in image else ""
+    return e(image["credit"])+source_link+license_link
+def figure(image,prefix,lead=False,known=()):
     lazy="" if lead else ' loading="lazy"'
-    return f'<figure class="media-figure" style="--media-ratio:{image["width"]/image["height"]:.6f}"><img src="{e(relative(image["url"],prefix))}" alt="{e(image["alt"])}" width="{image["width"]}" height="{image["height"]}"{lazy} decoding="async" referrerpolicy="no-referrer"><figcaption>{e(image["credit"])} · <a href="{e(image["source"])}">Источник изображения</a>{license_link}</figcaption></figure>'
-def native_visual(visual):
+    return f'<figure class="media-figure" style="--media-ratio:{image["width"]/image["height"]:.6f}"><img src="{e(relative(image["url"],prefix))}" alt="{e(image["alt"])}" width="{image["width"]}" height="{image["height"]}"{lazy} decoding="async" referrerpolicy="no-referrer"><figcaption>{credit_caption(image,prefix,known)}</figcaption></figure>'
+def native_visual(visual,known=()):
     kind=visual["kind"]
     if kind=="metric":
         body=f'<p class="metric-value">{e(visual["value"])}</p><p class="metric-baseline">{e(visual["baseline"])}</p>'
@@ -242,11 +247,12 @@ def native_visual(visual):
             for item in visual["items"])+'</ul>'
     else:
         body='<ol class="visual-flow">'+''.join(f'<li><strong>{e(step["label"])}</strong><span>{e(step["text"])}</span></li>' for step in visual["steps"])+'</ol>'
-    return f'<figure class="data-visual" data-visual-kind="{kind}"><p class="visual-title">{e(visual["title"])}</p>{body}<figcaption>{e(visual["note"])} <a href="{e(visual["source"])}">Первоисточник</a></figcaption></figure>'
+    source_link=f' <a href="{e(visual["source"])}">Первоисточник</a>' if visual["source"] not in known else ""
+    return f'<figure class="data-visual" data-visual-kind="{kind}"><p class="visual-title">{e(visual["title"])}</p>{body}<figcaption>{e(visual["note"])}{source_link}</figcaption></figure>'
 def event_visual(ev,prefix,lead=False):
     media=ev.get("media",{})
-    if "visual" in media: return native_visual(media["visual"])
-    if "image" in media: return figure(media["image"],prefix,lead)
+    if "visual" in media: return native_visual(media["visual"],source_urls(ev))
+    if "image" in media: return figure(media["image"],prefix,lead,source_urls(ev))
     return ""
 def filter_topic(topic):
     if topic=="ИИ" or topic.startswith("ИИ "): return "ИИ"
@@ -257,39 +263,159 @@ def controls(topics,archive=False):
     return f'<div class="toolbar" data-controls hidden>{buttons}<label class="search">{icon("search")}<span class="search-label">Поиск</span><input type="search" placeholder="Найти…" aria-label="{label}" autocomplete="off"></label><div class="filter-status"><p class="result-count" data-result-count aria-live="polite"></p><button class="reset-filter" type="button" data-reset hidden>Сбросить фильтры</button></div></div>'
 def meta(ev):
     return f'<p class="card-meta"><span class="topic">{e(ev["topic"])}</span>{time_tag(ev["date"])}<span class="status" data-status="{ev["status"]}">{e(LABELS[ev["status"]])}</span></p>'
-def sources(ev):
-    links="".join(f'<a href="{e(s["url"])}">{e(s["name"])} {icon("external")}</a>' for s in ev["sources"])
-    return f'<p class="sources"><strong>Источник:</strong>{links}</p>'
+def source_urls(ev):
+    return {item["url"] for item in ev["sources"]}
+def video_source_name(ev,video):
+    return " · ".join(dict.fromkeys(source["name"] for source in ev["sources"] if source["url"]==video["url"] and source["name"].casefold() not in video["label"].casefold()))
+def sources(ev,exclude=()):
+    seen=set(exclude)
+    links=[]
+    for source in ev["sources"]:
+        if source["url"] in seen: continue
+        seen.add(source["url"])
+        links.append(f'<a href="{e(source["url"])}">{e(source["name"])} {icon("external")}</a>')
+    return f'<p class="sources" aria-label="Источники">{"".join(links)}</p>' if links else ""
+READER_CONTEXT = {'astra-63': ('Новый релиз даёт повод заново сравнить качество и стоимость реальных рабочих задач, а не '
+              'только результаты тестов поставщика.',
+              ''),
+ 'capcom-playtesting': ('Интересный пример работы над игровым опытом: проверка не только технической '
+                        'исправности, но и того, насколько понятно, удобно и увлекательно играть. Это '
+                        'объяснение продюсера, а не независимое доказательство причин коммерческого успеха '
+                        'Capcom.',
+                        'Продюсер говорит о проверке не только технической исправности, но и понятности, '
+                        'удобства и увлекательности игры. Это не независимое доказательство причин '
+                        'коммерческого успеха Capcom.'),
+ 'cbr-jetlend-restriction': ('Для участников рынка важно отличать ограничение новых операций от заявления о '
+                             'прекращении всех существующих договоров или деятельности компании.',
+                             'Ограничение касается новых операций, а не прекращения всех существующих '
+                             'договоров или деятельности компании.'),
+ 'elliptic-temporal-leakage-reading': ('Это наглядный пример того, что сильный бенчмарк без правильного '
+                                       'разделения обучающих и будущих данных не доказывает полезность '
+                                       'модели в эксплуатации. Работа исследует академический набор данных, '
+                                       'а не эффективность коммерческих систем в целом.',
+                                       'Работа показывает, что оценка без временного разделения данных может '
+                                       'завышать качество модели в эксплуатации. Исследован академический '
+                                       'набор данных, а не коммерческие системы в целом.'),
+ 'faderfox-christa': ('Инженерный подход интересен для живой работы с большим количеством параметров без '
+                      'переключения между банками. Габариты 336×210×55 мм, масса 2 кг, цена производителя '
+                      '1000 евро с НДС: это нишевый студийный контроллер, а не компактный бюджетный '
+                      'аксессуар.',
+                      'Контроллер рассчитан на работу с большим количеством параметров без переключения '
+                      'между банками. Габариты 336×210×55 мм, масса 2 кг, цена производителя 1000 евро с '
+                      'НДС.'),
+ 'figure-the-loop-reading': ('Интересен подход к контролируемым физическим экспериментам: группы машин можно '
+                             'сравнивать при разных алгоритмах и условиях. Это ещё не доказательство '
+                             'универсальной домашней робототехники, заявленного масштаба бытовых продаж или '
+                             'способности работать без наблюдения.',
+                             'Группы роботов можно сравнивать при разных алгоритмах и условиях. Это ещё не '
+                             'доказательство универсальной домашней робототехники, масштаба бытовых продаж '
+                             'или способности работать без наблюдения.'),
+ 'fluidu1-118': ('Практическая ценность в том, что GPU штатного принтера используется для быстрого '
+                 'интерактивного просмотра траекторий и более отзывчивого интерфейса. Это отдельная модель и '
+                 'стороннее ПО; результаты нельзя автоматически переносить на другие принтеры.',
+                 'GPU штатного принтера используется для быстрого интерактивного просмотра траекторий и '
+                 'более отзывчивого интерфейса. Это отдельная модель и стороннее ПО; результаты нельзя '
+                 'автоматически переносить на другие принтеры.'),
+ 'hbm4e-8high-production': ('Это следующий этап развития памяти для вычислительных ускорителей: '
+                            'производитель заявляет скорость более 16 Гбит/с на контакт и более чем 20% '
+                            'прироста энергоэффективности относительно HBM4. Показатели самой памяти не '
+                            'равны приросту всей системы; независимых тестов готовых ускорителей пока нет.',
+                            'Производитель заявляет скорость более 16 Гбит/с на контакт и более чем 20% '
+                            'прироста энергоэффективности относительно HBM4. Показатели самой памяти не '
+                            'равны приросту всей системы; независимых тестов готовых ускорителей пока нет.'),
+ 'iss-cooling-spare-pump': ('Охлаждающий контур пока не восстановлен полностью: необходимо подключить четыре '
+                            'магистрали теплоносителя. NASA планирует этот этап не ранее 29 декабря. Это '
+                            'хороший пример ремонта сложной системы поэтапно с проверками между операциями.',
+                            'Охлаждающий контур пока не восстановлен полностью: необходимо подключить четыре '
+                            'магистрали теплоносителя. NASA планирует этот этап не ранее 29 декабря.'),
+ 'meloman-36-20261223': ('Лёгкое развлекательное шоу о знании популярных песен.', ''),
+ 'millet-starry-night-apod': ('Редкий повод посмотреть на реальный исторический пейзаж и связь наблюдений '
+                              'ночного неба с живописью, а не на искусственную иллюстрацию.',
+                              ''),
+ 'minaev-literature-20261221': ('История литературы через людей и их эпоху, а не только через перечень '
+                                'произведений.',
+                                ''),
+ 'nothing-iphone-duo-video': ('Интересно как взгляд производителя на конкурирующий дизайн смартфона и '
+                              'сценарии использования большого экрана. Это мнение участника рынка, не '
+                              'независимый лабораторный тест.',
+                              'Это взгляд конкурирующего производителя смартфонов, а не независимый '
+                              'лабораторный тест.'),
+ 'oswald-disney-trailer': ('Интересный пример возвращения раннего персонажа студии в современный гибридный '
+                           'формат. Трейлер позволяет оценить визуальный подход, но не качество ещё не '
+                           'вышедшего сериала.',
+                           'Трейлер показывает визуальный подход, но не позволяет судить о качестве ещё не '
+                           'вышедшего сериала.'),
+ 'p2s-beta': ('Изменения затрагивают надёжность печати, но бета ещё не является стабильным обновлением.',
+              'Изменения затрагивают надёжность печати; это бета, не стабильное обновление.'),
+ 'parivas-additive-watches': ('Дизайн наглядно показывает, как технология изготовления влияет на форму '
+                              'изделия: геометрия становится частью конструктивного замысла, а не способом '
+                              'воспроизвести обычный фрезерованный корпус.',
+                              ''),
+ 'retroid-flip-3-preview': ('Компактный форм-фактор интересен для ретроигр и потоковой передачи с ПК. Это '
+                            'предварительный разбор, а не установленный результат тестов производительности, '
+                            'автономности и совместимости. Отправки заявлены с конца января.',
+                            'Это предварительный разбор, а не результаты тестов производительности, '
+                            'автономности и совместимости. Отправки заявлены с конца января.'),
+ 'riba-rammed-earth-2026': ('Пример того, как ограничения участка, повторное использование материала и '
+                            'архитектурная выразительность складываются в одну конструктивную идею. На '
+                            'странице RIBA есть план и фотографии.',
+                            'На странице RIBA есть план и фотографии.'),
+ 'samsung-qd-oled-ces-2027': ('Наиболее практичное направление — возможность переключаться между чёткостью '
+                              'картинки и высокой частотой, а для работы — повышение плотности пикселей и '
+                              'улучшение антибликового покрытия. 1100 Гц не означает 4K при такой частоте: '
+                              'разрешение зависит от режима. Это анонс панелей, не готовые мониторы с '
+                              'независимыми тестами.',
+                              '1100 Гц не означает 4K при такой частоте: разрешение зависит от режима. Для '
+                              'работы заявлены более высокая плотность пикселей и улучшенное антибликовое '
+                              'покрытие. Это анонс панелей, не готовые мониторы с независимыми тестами.'),
+ 'winpopbit-legacy-windows': ('Это инженерный эксперимент для ретрооборудования, а не официальная поддержка '
+                              'Microsoft. Модификации ядра, заменяемые библиотеки и будущие обновления могут '
+                              'нарушить загрузку и совместимость приложений. На современном совместимом ПК '
+                              'пользы нет.',
+                              'Это эксперимент для ретрооборудования, а не официальная поддержка Microsoft. '
+                              'Модификации ядра, заменяемые библиотеки и будущие обновления могут нарушить '
+                              'загрузку и совместимость приложений. На современном совместимом ПК пользы '
+                              'нет.')}
+
+def value_text(ev):
+    # Only reviewed, exact-text matches are condensed. Unknown or revised
+    # records retain all their evidence, claims and uncertainty by default.
+    pair=READER_CONTEXT.get(ev["id"])
+    if pair and ev["why"]==pair[0]: return pair[1]
+    if ev["why"].strip()==ev["what"].strip(): return ""
+    return ev["why"]
+def value_paragraph(ev,cls=""):
+    value=value_text(ev)
+    return f'<p class="{cls}">{e(value)}</p>' if value else ""
 def details(ev,include_what=False,include_image=False,prefix="",include_title=False,include_sources=False,include_why=True):
-    title=f'<p><strong>Название.</strong> {e(ev["title"])}</p>' if include_title else ""
-    what=f'<p><strong>Что произошло.</strong> {e(ev["what"])}</p>' if include_what else ""
-    next_line=f'<p><strong>Что дальше.</strong> {e(ev["next"])}</p>' if "next" in ev else ""
-    media=ev.get("media",{})
+    title=f'<p>{e(ev["title"])}</p>' if include_title else ""
+    what=f'<p>{e(ev["what"])}</p>' if include_what else ""
+    next_line=f'<p>{e(ev["next"])}</p>' if ev.get("next") else ""
     image=event_visual(ev,prefix) if include_image else ""
     source_links=sources(ev) if include_sources else ""
-    why=f'<p><strong>Почему важно.</strong> {e(ev["why"])}</p>' if include_why else ""
-    label="Почему важно и детали" if include_why else "Подробнее"
-    return f'<details class="story-details"><summary>{label}</summary><div>{title}{what}{image}{why}{next_line}{source_links}</div></details>'
+    why=value_paragraph(ev,"detail-context") if include_why else ""
+    contents=title+what+image+why+next_line+source_links
+    return f'<details class="story-details"><summary>Подробнее</summary><div>{contents}</div></details>' if contents else ""
 def next_detail(ev):
-    return f'<details class="story-details"><summary>Что дальше</summary><div><p>{e(ev["next"])}</p></div></details>' if "next" in ev else ""
+    return f'<details class="story-details"><summary>Дальше</summary><div><p>{e(ev["next"])}</p></div></details>' if ev.get("next") else ""
 def entry_attr(ev,dom_id=None):
     return f'id="{e(dom_id or ev["id"])}" data-searchable data-event="{e(ev["id"])}" data-topic="{e(filter_topic(ev["topic"]))}"'
 def lead_story(ev,prefix):
     media=ev.get("media",{})
-    photo=figure(media["image"],prefix,lead=True) if "image" in media else ""
-    diagram=native_visual(media["visual"]) if "visual" in media else ""
-    return f'<article class="lead-story" {entry_attr(ev)}><span class="lead-label">{icon("spark")}Главная история</span>{meta(ev)}<h2>{e(ev["title"])}</h2>{photo}<p class="lead-deck">{e(ev["what"])}</p><p class="lead-why"><strong>Почему важно.</strong> {e(ev["why"])}</p>{diagram}{next_detail(ev)}{sources(ev)}</article>'
+    photo=figure(media["image"],prefix,lead=True,known=source_urls(ev)) if "image" in media else ""
+    diagram=native_visual(media["visual"],source_urls(ev)) if "visual" in media else ""
+    return f'<article class="lead-story" {entry_attr(ev)}><span class="lead-label">{icon("spark")}Главная история</span>{meta(ev)}<h2>{e(ev["title"])}</h2>{photo}<p class="lead-deck">{e(ev["what"])}</p>{value_paragraph(ev,"lead-why")}{diagram}{next_detail(ev)}{sources(ev)}</article>'
 def news_item(ev,prefix):
     media=ev.get("media",{})
-    photo=figure(media["image"],prefix) if "image" in media else ""
-    diagram=native_visual(media["visual"]) if "visual" in media else ""
+    photo=figure(media["image"],prefix,known=source_urls(ev)) if "image" in media else ""
+    diagram=native_visual(media["visual"],source_urls(ev)) if "visual" in media else ""
     # Show the vetted photo immediately; diagrams need factual context first.
     return f'<article class="news-item" {entry_attr(ev)}>{meta(ev)}<h3>{e(ev["title"])}</h3>{photo}<p class="news-deck">{e(ev["what"])}</p>{diagram}{details(ev,prefix=prefix)}{sources(ev)}</article>'
 def reading_item(ev,prefix):
     media=ev.get("media",{})
-    photo=figure(media["image"],prefix) if "image" in media else ""
-    diagram=native_visual(media["visual"]) if "visual" in media else ""
-    return f'<article class="reading-item" {entry_attr(ev)}>{meta(ev)}<h3>{e(ev["title"])}</h3>{photo}<p>{e(ev["what"])}</p><p class="reading-why"><strong>Почему интересно.</strong> {e(ev["why"])}</p>{diagram}{next_detail(ev)}{sources(ev)}</article>'
+    photo=figure(media["image"],prefix,known=source_urls(ev)) if "image" in media else ""
+    diagram=native_visual(media["visual"],source_urls(ev)) if "visual" in media else ""
+    return f'<article class="reading-item" {entry_attr(ev)}>{meta(ev)}<h3>{e(ev["title"])}</h3>{photo}<p>{e(ev["what"])}</p>{value_paragraph(ev,"reading-why")}{diagram}{next_detail(ev)}{sources(ev)}</article>'
 def duration_label(seconds):
     if seconds is None: return ""
     hours,remain=divmod(seconds,3600);minutes,secs=divmod(remain,60)
@@ -299,30 +425,28 @@ def youtube_id(url):
     if parsed.scheme!="https" or parsed.netloc!="www.youtube.com" or parsed.path!="/watch" or len(params)!=1 or params[0][0]!="v" or not re.fullmatch(r"[A-Za-z0-9_-]{11}",params[0][1]):
         return None
     return params[0][1]
-def linked_video_thumbnail(video,cover,prefix):
-    license_link=f' · <a href="{e(relative(cover["license"],prefix))}">Лицензия</a>' if "license" in cover else ""
-    return f'<figure class="media-figure feed-video-thumb" style="--media-ratio:{cover["width"]/cover["height"]:.6f}"><a class="feed-video-cover" href="{e(video["url"])}" aria-label="{e(video["label"])}"><img src="{e(relative(cover["url"],prefix))}" alt="{e(cover["alt"])}" width="{cover["width"]}" height="{cover["height"]}" loading="lazy" decoding="async" referrerpolicy="no-referrer"><span class="play-icon" aria-hidden="true">{icon("play")}</span></a><figcaption>{e(cover["credit"])} · <a href="{e(cover["source"])}">Источник изображения</a>{license_link}</figcaption></figure>'
+def linked_video_thumbnail(video,cover,prefix,known=()):
+    # Thumbnail is not another anchor to the same URL. The visible CTA stays
+    # usable even in compact mode and also gives keyboard/screen-reader access.
+    return f'<figure class="media-figure feed-video-thumb" style="--media-ratio:{cover["width"]/cover["height"]:.6f}"><img src="{e(relative(cover["url"],prefix))}" alt="{e(cover["alt"])}" width="{cover["width"]}" height="{cover["height"]}" loading="lazy" decoding="async" referrerpolicy="no-referrer"><figcaption>{credit_caption(cover,prefix,set(known)|{video["url"]})}</figcaption></figure>'
 def video_item(ev,prefix):
     media=ev["media"];video=media["video"]
-    # Prefer the verified thumbnail. If only a related editorial illustration
-    # exists, credit it as that; no synthetic imitation of a video screenshot.
     own=ev.get("kind","news")=="video"
     cover=video.get("thumbnail") or (media.get("image") if own else None)
     if cover:
-        visual=f'<img src="{e(relative(cover["url"],prefix))}" alt="{e(cover["alt"])}" width="{cover["width"]}" height="{cover["height"]}" loading="lazy" decoding="async" referrerpolicy="no-referrer">'
-        license_link=f' · <a href="{e(relative(cover["license"],prefix))}">Лицензия</a>' if "license" in cover else ""
-        credit=f'<p class="video-credit">{e(cover["credit"])} · <a href="{e(cover["source"])}">Изображение</a>{license_link}</p>'
+        visual=f'<div class="video-cover"><img src="{e(relative(cover["url"],prefix))}" alt="{e(cover["alt"])}" width="{cover["width"]}" height="{cover["height"]}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></div>'
+        credit=f'<p class="video-credit">{credit_caption(cover,prefix,source_urls(ev)|{video["url"]})}</p>'
     else:
-        visual=f'<span class="video-neutral" aria-hidden="true"><span>ВИДЕО · {e(ev["topic"])}</span><span>{e(video["label"])}</span></span>'
-        credit=""
+        visual=credit=""
     duration=duration_label(video.get("duration_seconds"))
     badge=f'<span class="video-duration" aria-label="Длительность {e(duration)}">{e(duration)}</span>' if duration else ""
     heading=ev["title"] if own else video["label"]
+    publisher=video_source_name(ev,video)
+    if publisher and not (cover and cover["source"]==video["url"]): credit+=f'<p class="video-credit">{e(publisher)}</p>'
     dom_id=ev["id"] if own else "video-"+ev["id"]
-    cover_link=f'<a class="video-cover" href="{e(video["url"])}" aria-label="{e(video["label"])}">{visual}<span class="play-icon" aria-hidden="true">{icon("play")}</span>{badge}</a>'
     supplemental=own and ("visual" in media or bool(cover and media.get("image") and cover["url"]!=media["image"]["url"]))
-    context=f'<p class="video-context">{e(ev["what"])}</p>{details(ev,include_what=True,include_title=True,include_sources=True,include_image=supplemental,prefix=prefix)}' if own else f'<p class="video-context">{e(ev["title"])}</p>{details(ev,include_what=True,include_title=True,include_sources=True)}'
-    return f'<article class="video-item" {entry_attr(ev,dom_id)}>{cover_link}{meta(ev)}<h3><a href="{e(video["url"])}">{e(heading)}</a></h3>{context}{credit}</article>'
+    context=f'<p class="video-context">{e(ev["what"])}</p>{value_paragraph(ev,"detail-context")}{details(ev,include_image=supplemental,prefix=prefix,include_why=False)}' if own else f'<p class="video-context">{e(ev["title"])}</p>'
+    return f'<article class="video-item" {entry_attr(ev,dom_id)}>{visual}{meta(ev)}<h3><a href="{e(video["url"])}">{icon("play")}{e(heading)}</a>{badge}</h3>{context}{credit}{sources(ev,exclude={video["url"]})}</article>'
 def edition(ed,prefix=""):
     topics=list(dict.fromkeys(filter_topic(ev["topic"]) for ev in ed["events"]))
     weekly=f'<details class="weekly reader-weekly edition-weekly"><summary>Итоги недели</summary><p>{e(ed["weekly_summary"])}</p></details>' if "weekly_summary" in ed else ""
@@ -416,7 +540,7 @@ def rolling_card(ev,issue_date):
     has_video=" data-has-video" if "video" in ev.get("media",{}) else ""
     attr=f'id="{e(uid)}" data-searchable data-event="{e(uid)}" data-topic="{e(feed_topic(ev))}" data-kind="{k}" data-topics="{e("|".join(feed_topics(ev)))}"{has_video}'
     fmt={"news":"","reading":"Почитать","video":"Видео"}[k]
-    format_label=f'<span class="feed-format">{fmt}</span>' if fmt else ""
+    format_label=f'<span class="feed-format">{fmt}</span>' if fmt and not ev["title"].casefold().startswith(fmt.casefold()+":") else ""
     status=ev["status"]
     badge=f'<span class="status" data-status="{status}">{e(LABELS[status])}</span>' if status in {"announcement","beta","reported","proposal"} else ""
     card_meta=f'<p class="card-meta">{format_label}<span class="topic">{e(ev["topic"])}</span>{time_tag(ev["date"])}{badge}</p>'
@@ -428,26 +552,25 @@ def rolling_card(ev,issue_date):
     # be shown once; a distinct editorial image remains available in details.
     video_image=cover or (photo if k=="video" else None)
     if video_image:
-        preview=linked_video_thumbnail(video,video_image,"")
+        preview=linked_video_thumbnail(video,video_image,"",source_urls(ev))
     elif photo:
-        preview=figure(photo,"")
+        preview=figure(photo,"",known=source_urls(ev))
     else:
         preview=""
     media_top=f'<div class="feed-media">{preview}</div>' if preview else ""
-    diagram=f'<div class="feed-media">{native_visual(media["visual"])}</div>' if "visual" in media else ""
+    diagram=f'<div class="feed-media">{native_visual(media["visual"],source_urls(ev))}</div>' if "visual" in media else ""
     video_link=""
     if video:
         duration=duration_label(video.get("duration_seconds"))
+        publisher=video_source_name(ev,video)
         # Keep the destination accessible even when compact mode hides imagery.
-        video_link=f'<a class="feed-video-link" href="{e(video["url"])}">{icon("play")}{e(video["label"])}{(" · "+e(duration)) if duration else ""}</a>'
+        video_link=f'<a class="feed-video-link" href="{e(video["url"])}">{icon("play")}{e(video["label"])}{(" · "+e(duration)) if duration else ""}{(" · "+e(publisher)) if publisher and not (video_image and video_image["source"]==video["url"]) else ""}</a>'
     title=e(ev["title"])
-    title_url=video["url"] if k=="video" and video else ev["sources"][0]["url"] if len(ev["sources"])==1 else None
-    if title_url:
-        title=f'<a href="{e(title_url)}">{title}</a>'
-    why=f'<p class="feed-why"><strong>Почему важно.</strong> {e(ev["why"])}</p>'
+    why=value_paragraph(ev,"feed-why")
     secondary_photo=bool(cover and photo and cover["url"]!=photo["url"])
-    more=details(ev,include_image=secondary_photo,include_why=False) if "next" in ev or secondary_photo else ""
-    return f'<article class="feed-card" {attr}>{card_meta}<h3>{title}</h3>{media_top}{video_link}<p class="feed-deck">{e(ev["what"])}</p>{why}{diagram}{more}{sources(ev)}</article>'
+    more=details(ev,include_image=secondary_photo,include_why=False) if ev.get("next") or secondary_photo else ""
+    refs=sources(ev,exclude={video["url"]} if video else ())
+    return f'<article class="feed-card" {attr}>{card_meta}<h3>{title}</h3>{media_top}{video_link}<p class="feed-deck">{e(ev["what"])}</p>{why}{diagram}{more}{refs}</article>'
 # Index is metadata only; per-day files hold trusted renderer output. The live
 # page initially contains a fixed number of cards, not the entire 90-day DOM.
 FEED_PAGE_SIZE=12
