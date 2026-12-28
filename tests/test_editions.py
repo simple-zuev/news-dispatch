@@ -96,7 +96,26 @@ class EditionTests(unittest.TestCase):
             for path in (out/"index.html",out/"editions/2026-12-24.html"):
                 h=path.read_text()
                 self.assertLess(h.index("Тестовый факт."),h.index('data-visual-kind="metric"'))
-                self.assertIn("Первоисточник",h)
+                self.assertEqual(h.count('href="https://example.com/article"'),1)
+                self.assertIn("По заявлению источника",h)
+    def test_archive_reader_references_unique_and_context_reviewed(self):
+        from build_editions import rolling_card, value_text, READER_CONTEXT, e
+        for issue in validate(json.loads((ROOT/"data/editions.json").read_text())):
+            for ev in issue["events"]:
+                with self.subTest(event=ev["id"]):
+                    card=rolling_card(ev,issue["date"])
+                    self.assertIn(e(ev["what"]),card)
+                    self.assertNotIn("Почему важно.",card)
+                    for source in ev["sources"]:
+                        self.assertEqual(card.count(f'href="{e(source["url"])}"'),1)
+                    if "video" in ev.get("media",{}):
+                        self.assertEqual(card.count(f'href="{e(ev["media"]["video"]["url"])}"'),1)
+                    value=value_text(ev)
+                    if value: self.assertIn(e(value),card)
+                    if ev["id"] in READER_CONTEXT:
+                        revised={**ev,"why":"Новые данные и существенные оговорки."}
+                        self.assertEqual(value_text(revised),revised["why"])
+
     def test_bad_records(self):
         for mutation in (
             lambda ed: ed["events"][0].update(date="2099-01-01"),
@@ -186,7 +205,8 @@ class EditionTests(unittest.TestCase):
                 build(validate(draft),Path(d))
                 result=(Path(d)/"index.html").read_text()
                 self.assertIn(f'data-visual-kind="{visual["kind"]}"',result)
-                self.assertIn("Первоисточник",result)
+                self.assertEqual(result.count('href="https://example.com/article"'),1)
+                self.assertIn("По заявлению источника",result)
                 self.assertIn('href="https://example.com/article"',result)
                 if visual["kind"]=="comparison":
                     self.assertIn('style="width:100.000000%"',result)
@@ -317,7 +337,9 @@ class EditionTests(unittest.TestCase):
         self.assertIn('data-kind="video" aria-pressed="false">Видео <span class="chip-count">6',controls)
         self.assertNotIn('<details class="feed-topic-panel">',controls)
         for id in ("cbr-cfa-project","nothing-iphone-duo-video"):
-            self.assertIn('<h3><a href=',rolling_card(by_id[id],"2026-12-26"))
+            card=rolling_card(by_id[id],"2026-12-26")
+            self.assertIn("<h3>",card)
+            for source in by_id[id]["sources"]: self.assertEqual(card.count(f'href="{source["url"]}"'),1)
         for tags in (["bad"],["ИИ","ИИ"],["ИИ","Часы","Игры"],[{}],"ИИ"):
             data=copy.deepcopy(self.data);data["editions"][0]["events"][0]["topic_tags"]=tags
             with self.assertRaises(ValueError):validate(data)

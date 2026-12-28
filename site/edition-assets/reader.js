@@ -14,7 +14,7 @@ for(const track of document.querySelectorAll(".video-track")){
 // Missing provider image never replaces the link to the original video.
 function prepareImages(root){for(const img of root.querySelectorAll('.media-figure img, .video-cover img')){
  if(img.dataset.previewChecked)continue;img.dataset.previewChecked='1';
- const unavailable=()=>{if(img.hidden)return;img.hidden=true;const video=!!img.closest('.feed-video-cover,.video-cover'), note=document.createElement('span');note.className=video?'video-neutral':'image-neutral';note.textContent=video?'Миниатюра недоступна · открыть оригинал':'Изображение недоступно'+(img.alt?' · '+img.alt:'');img.after(note)};
+ const unavailable=()=>{if(img.hidden)return;img.hidden=true;const video=!!img.closest('.feed-video-cover,.video-cover'), note=document.createElement('span');note.className=video?'video-neutral':'image-neutral';note.textContent=video?'Миниатюра недоступна':'Изображение недоступно'+(img.alt?' · '+img.alt:'');img.after(note)};
  img.addEventListener('error',unavailable,{once:true});if(img.complete&&!img.naturalWidth)unavailable();
 }}
 prepareImages(document);
